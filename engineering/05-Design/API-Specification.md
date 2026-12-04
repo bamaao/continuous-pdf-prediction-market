@@ -1,8 +1,8 @@
 # API Specification
 
 **Document ID:** API-CPM-001
-**Version:** 1.0.3
-**Status:** In Review
+**Version:** 1.0.4
+**Status:** Approved
 **Owner:** Interface Owner
 **Author:** API Designer
 **Reviewers:** Design Reviewer
@@ -19,6 +19,7 @@
 | 1.0.1 | 2026-12-04 | API Designer | The checkpoint signer is the keeper, not the market creator or a committee member. |
 | 1.0.2 | 2026-12-04 | API Designer | Related-document pins updated. A-G5-008. |
 | 1.0.3 | 2026-12-04 | API Designer | Adds `POST /v1/tickets`, the set-index write the Market API already registers. |
+| 1.0.4 | 2026-12-04 | API Designer | A body that does not yield a `set_hash` is HTTP 400. The rework direction adopts this revision. |
 
 ## Approval
 
@@ -28,7 +29,7 @@
 | Technical Reviewer | Design Reviewer | Complete | 2026-12-04 |
 | Approver | Interface Owner | Approved | 2026-12-04 |
 
-G5-CPM-001 1.8.0 approves version 1.0.2. Version 1.0.3 adds one path and is not covered by that signature.
+G5-CPM-001 1.8.0 approves version 1.0.2. The user directed the G6 rework on 2026-12-04. That direction adopts version 1.0.4, including API-READ-009. No personal name is invented. The table above is the approval of 1.0.4. It does not rewrite the 1.8.0 signature.
 
 ## Related Documents
 
@@ -763,7 +764,7 @@ The route is a read-model port. It is numbered with the catalog display family o
 
 | Code | Description |
 |---|---|
-| 400 | Owner or market is empty, or both the mask and `skellam_kind` are absent |
+| 400 | Owner or market is empty, both the mask and `skellam_kind` are absent, or the body does not yield a `set_hash` |
 | 500 | The set index could not be saved |
 
 **Idempotency:** The same owner, market, and `set_hash` updates that set-index row.

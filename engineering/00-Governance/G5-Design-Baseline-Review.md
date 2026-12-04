@@ -1,7 +1,7 @@
 # Gate G5 — Design Baseline Review
 
 **Document ID:** G5-CPM-001
-**Version:** 1.8.0
+**Version:** 1.9.0
 **Status:** Recorded
 **Owner:** Software Architect
 **Author:** Software Architect
@@ -24,6 +24,7 @@
 | 1.6.0 | 2026-12-04 | Software Designer | B-G5-003, A-G5-007, and A-G5-008 are corrected in the design documents. This entry records the correction. It is not a checklist review and it does not sign Gate P7. |
 | 1.7.0 | 2026-12-04 | Design Reviewer | Independent checklist review of the corrected Phase 5 set. B-G5-003, A-G5-007, and A-G5-008 are closed. No new blocking comment. Document reviews are Approved. Gate P7 is BLOCKED on the named role signatures. Baseline G5 is not established. |
 | 1.8.0 | 2026-12-04 | Software Architect | The user approved the passed review. Gate P7 is PASS. Baseline G5 is established. This entry is not a new document review. |
+| 1.9.0 | 2026-12-04 | Software Architect | The user directed the G6 rework. The interface pin moves to API-CPM-001 1.0.4. This entry is not a new document review and it does not sign Gate P8. |
 
 ## Approval
 
@@ -80,6 +81,8 @@ These are the texts read in review 1.7.0. Each related-document pin inside this 
 Review 1.7.0 found no blocking defect. The user then directed approval. That direction closes Gate P7. It is not a new document review.
 
 Baseline G5 is the eight SDS documents and API-CPM-001, ICD-CPM-001, DB-CPM-001, SEC-CPM-001, TEST-CPM-001, and RTM-DES-CPM-001 at the versions in Related Documents. Those headers stay at those versions. The documents are **Baselined**. B-G5-001, B-G5-002, and B-G5-003 stay closed. A-G5-001 through A-G5-008 stay closed. The four interface glosses and the five Method-line paths remain observations. They did not block the review. Test execution remains Phase 7. An implementation baseline remains Gate G6.
+
+Version 1.9.0 moves the API pin only. The interface baseline is API-CPM-001 1.0.4. The other versions named above stay as 1.8.0 left them. Section 9 records that move.
 
 # 2. What was reviewed
 
@@ -213,3 +216,14 @@ The user directed approval after review 1.7.0. This section records that directi
 Document versions are unchanged. Approval rows are Approved. Design statements are unchanged. Each Phase 5 document status that said In Review now says Baselined. That is the approval annotation.
 
 The four interface glosses and the five Method-line paths remain observations. None of them is a blocking comment. Downstream implementation may rely on this design set. Executing the test cases remains Phase 7. An implementation baseline remains Gate G6.
+
+# 9. Interface pin moved in 1.9.0
+
+The user directed the G6 rework on 2026-12-04. This section records that direction. It does not re-apply the checklist and it does not sign Gate P8.
+
+API-CPM-001 1.0.4 is the interface baseline. It keeps API-READ-009 and rejects a body that does not yield a `set_hash`. G5-CPM-001 1.8.0 remains the approval of API-CPM-001 1.0.2 and of every other document named in §8. No personal name is invented.
+
+| Checkpoint | Result |
+|---|---|
+| Gate P7 | PASS. The design set in §8 stays established. The API pin is 1.0.4. |
+| Baseline G5 | Established. |

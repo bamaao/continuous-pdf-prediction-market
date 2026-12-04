@@ -1,7 +1,7 @@
 # Implementation Traceability Matrix
 
 **Document ID:** RTM-IMP-CPM-001
-**Version:** 1.0.1
+**Version:** 1.0.2
 **Status:** In Review
 **Owner:** Software Engineer
 **Author:** Software Engineer
@@ -17,6 +17,7 @@
 |---|---|---|---|
 | 1.0.0 | 2026-12-04 | Software Engineer | Subsystem requirement to the module in the working tree. |
 | 1.0.1 | 2026-12-04 | Software Engineer | Pins API-CPM-001 1.0.3 and closes OI-IMP-001. Does not sign Gate P8. |
+| 1.0.2 | 2026-12-04 | Software Engineer | Pins API-CPM-001 1.0.4. Does not sign Gate P8. |
 
 ## Approval
 
@@ -35,7 +36,7 @@ These code references are not a Gate G6 baseline. The gate review decides whethe
 | RTM-DES-CPM-001 | Design Traceability Matrix | 1.0.4 |
 | RTM-SUB-CPM-001 | Subsystem Requirement Traceability Matrix | 1.0.2 |
 | TEST-CPM-001 | Test Specification | 1.0.3 |
-| API-CPM-001 | API Specification | 1.0.3 |
+| API-CPM-001 | API Specification | 1.0.4 |
 | DB-CPM-001 | Database Design Specification | 1.0.2 |
 
 # 1. Introduction
@@ -183,7 +184,7 @@ Separate from those cases, the tree contains unit tests and `tests/settle-flow`.
 
 108 subsystem requirements are in §3. 108 code references are named. Zero requirements in §3 lack a module. Zero requirements lack a design reference in RTM-DES-CPM-001. Zero requirements lack a test-case id. All 108 test cases are unexecuted.
 
-`POST /v1/tickets` is API-READ-009 in API-CPM-001 1.0.3. It is the set index, not a new subsystem requirement.
+`POST /v1/tickets` is API-READ-009 in API-CPM-001 1.0.4. It is the set index, not a new subsystem requirement. A body that does not yield a `set_hash` is rejected.
 
 # 7. Unallocated Requirements
 
@@ -207,7 +208,7 @@ Unit and integration commands named in DEV-STD-CPM-001 §8 are a Phase 6 definit
 
 | ID | Impact |
 |---|---|
-| OI-IMP-001 | Closed in API-CPM-001 1.0.3 as API-READ-009. The route writes the set index and does not spend. |
+| OI-IMP-001 | Closed in API-CPM-001 1.0.4 as API-READ-009. The route writes the set index and does not spend. A body that does not yield a `set_hash` is HTTP 400. |
 | OI-IMP-002 | The local fmt and clippy commands in CICD-CPM-001 §3 exited 0 on 2026-12-04. A workflow still does not run them. |
 | OI-IMP-003 | The code references were read from the working tree. The commit that follows this correction is the revision a later review can pin. |
 | OI-IMP-004 | Closed by G6-CPM-001 1.1.0. Both migrate functions ran on PostgreSQL 17 and created the thirteen public tables. |

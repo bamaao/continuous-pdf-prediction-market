@@ -313,6 +313,45 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     )
     .await
     .unwrap();
+    let shards = market::state::Grid::shard_count(32);
+    for ix in 1..shards {
+        send(
+            &mut ctx,
+            vec![client::create_grid_shard(
+                creator.pubkey(),
+                market_pda,
+                ix as u8,
+            )],
+            &[&creator],
+        )
+        .await
+        .unwrap();
+        send(
+            &mut ctx,
+            vec![client::write_grid_shard(
+                creator.pubkey(),
+                market_pda,
+                ix as u8,
+            )],
+            &[&creator],
+        )
+        .await
+        .unwrap();
+    }
+    send(
+        &mut ctx,
+        vec![client::write_grid_mass(creator.pubkey(), market_pda)],
+        &[&creator],
+    )
+    .await
+    .unwrap();
+    send(
+        &mut ctx,
+        vec![client::seal_grid_n(creator.pubkey(), market_pda, 32)],
+        &[&creator],
+    )
+    .await
+    .unwrap();
 
     let set_mask = vec![0b0000_0001, 0, 0, 0];
     let (uv, _) =
@@ -332,7 +371,7 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     let err = send(&mut ctx, vec![buy(2)], &[&alice]).await.unwrap_err();
     let msg = format!("{err:?}");
     assert!(
-        msg.contains("Custom(6023)") || msg.contains("Custom(6024)") || msg.contains("Delegated"),
+        msg.contains("Custom(6028)") || msg.contains("Delegated"),
         "want Delegated, got {msg}"
     );
 

@@ -592,6 +592,32 @@ async fn tickets_journal_fills_positions_mask() {
 }
 
 #[tokio::test]
+async fn tickets_reject_a_mask_that_does_not_yield_a_set_hash() {
+    let (store, market) = seeded();
+    let app = router(store);
+    let res = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/tickets")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "owner": "Owner1111111111111111111111111111111111111",
+                        "market": market,
+                        "kind": "mask",
+                        "mask": "0",
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn list_markets_search_and_paginate() {
     let (store, first) = seeded();
     for i in 0..5u8 {

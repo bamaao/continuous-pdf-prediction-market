@@ -94,7 +94,7 @@ async fn send_err(
 
 fn sells_closed(msg: &str) {
     assert!(
-        msg.contains("SellsClosed") || msg.contains("Custom(6031)"),
+        msg.contains("SellsClosed") || msg.contains("Custom(6038)"),
         "want SellsClosed, got {msg}"
     );
 }
@@ -167,7 +167,12 @@ async fn fund_owner(
     )
     .await;
     send(ctx, vec![client::initialize_vault(payer_pk)], &[]).await;
-    send(ctx, vec![client::deposit(owner.pubkey(), 50_000)], &[owner]).await;
+    send(
+        ctx,
+        vec![client::deposit(owner.pubkey(), 200_000)],
+        &[owner],
+    )
+    .await;
     send(
         ctx,
         vec![client::init_protocol(
@@ -290,6 +295,7 @@ async fn session_token_v2_then_buy_set() {
         &[&owner],
     )
     .await;
+    finish_grid(&mut ctx, &owner, market_pda, 32).await;
     send(
         &mut ctx,
         vec![client::fund_cm(owner.pubkey(), market_pda, 0)],
@@ -351,6 +357,7 @@ async fn session_token_v2_then_sell_set() {
         &[&owner],
     )
     .await;
+    finish_grid(&mut ctx, &owner, market_pda, 32).await;
     send(
         &mut ctx,
         vec![client::fund_cm(owner.pubkey(), market_pda, 0)],

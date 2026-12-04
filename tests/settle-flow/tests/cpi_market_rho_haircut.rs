@@ -43,6 +43,13 @@ async fn start() -> (ProgramTestContext, Keypair) {
     pt.add_program("vault", vault::ID, None);
     pt.add_program("market", market::ID, None);
     pt.add_program("resolution", resolution::ID, None);
+    pt.add_program(
+        "risk",
+        "Rsk1111111111111111111111111111111111111111"
+            .parse()
+            .unwrap(),
+        None,
+    );
     pt.add_account(
         vault::USDC_MINT,
         Account {
@@ -243,7 +250,7 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
                 report_window_secs: 400,
                 challenge_secs: 20,
                 committee_bond: 1,
-                tap_cap_max: 0,
+                tap_cap_max: 80,
                 alpha_r_bps: 7_000,
                 keeper: creator.pubkey(),
             },
@@ -291,6 +298,41 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
             }
             .data(),
         }],
+        &[&creator],
+    )
+    .await;
+    let shards = market::state::Grid::shard_count(N);
+    for ix in 1..shards {
+        send_signed(
+            &mut ctx,
+            vec![client::create_grid_shard(
+                creator.pubkey(),
+                market_pda,
+                ix as u8,
+            )],
+            &[&creator],
+        )
+        .await;
+        send_signed(
+            &mut ctx,
+            vec![client::write_grid_shard(
+                creator.pubkey(),
+                market_pda,
+                ix as u8,
+            )],
+            &[&creator],
+        )
+        .await;
+    }
+    send_signed(
+        &mut ctx,
+        vec![client::write_grid_mass(creator.pubkey(), market_pda)],
+        &[&creator],
+    )
+    .await;
+    send_signed(
+        &mut ctx,
+        vec![client::seal_grid_n(creator.pubkey(), market_pda, N)],
         &[&creator],
     )
     .await;
@@ -358,6 +400,12 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
     .await;
 
     set_time(&mut ctx, 1_000).await;
+    send_signed(
+        &mut ctx,
+        vec![client::lock_committee_bond(creator.pubkey(), market_pda, 1)],
+        &[&creator],
+    )
+    .await;
     let outcome = resolution::Outcome {
         family: 1,
         kind: 1,
@@ -406,7 +454,28 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
 
     send_signed(
         &mut ctx,
-        vec![client::begin_settle_on(market_pda, true, false, grid_pda)],
+        vec![client::risk_open_book(creator.pubkey(), market_pda)],
+        &[&creator],
+    )
+    .await;
+    let payer_pk = ctx.payer.pubkey();
+    send_signed(&mut ctx, vec![client::init_pool(payer_pk)], &[]).await;
+    send_signed(&mut ctx, vec![client::open_tap(payer_pk, market_pda)], &[]).await;
+    send_signed(
+        &mut ctx,
+        vec![client::fund_pool(creator.pubkey(), 30)],
+        &[&creator],
+    )
+    .await;
+    send_signed(
+        &mut ctx,
+        vec![client::set_tap(creator.pubkey(), market_pda, 30)],
+        &[&creator],
+    )
+    .await;
+    send_signed(
+        &mut ctx,
+        vec![client::begin_settle_on(market_pda, true, true, grid_pda)],
         &[],
     )
     .await;

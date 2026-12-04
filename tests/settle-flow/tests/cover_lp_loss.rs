@@ -31,11 +31,13 @@ fn ata(owner: &Pubkey) -> Pubkey {
 }
 
 fn pack_market(platform: Pubkey) -> (Pubkey, Account) {
-    let key = Pubkey::new_unique();
+    let id_hash = [0u8; 32];
+    let (key, bump) =
+        Pubkey::find_program_address(&[market::state::MARKET_SEED, id_hash.as_ref()], &market::ID);
     let m = market::state::Market {
         family: 0,
         status: 3,
-        bump: 1,
+        bump,
         grid_bump: 1,
         n: 8,
         fee_bps: 0,
@@ -56,7 +58,7 @@ fn pack_market(platform: Pubkey) -> (Pubkey, Account) {
         alpha_r_bps: 0,
         platform,
         l_max: 0,
-        id_hash: [0; 32],
+        id_hash,
         extra: market::state::FamilyExtra {
             a: 0,
             b: 0,

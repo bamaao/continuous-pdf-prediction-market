@@ -3701,7 +3701,9 @@ fn invoke_magic_commit<'info>(
     accounts: &[AccountInfo<'info>],
     undelegate: bool,
 ) -> Result<()> {
-    if !magic_program.executable {
+    // L1 ProgramTest can hand us the magic id with the executable bit set and no ELF.
+    // Invoking that account faults the SBF VM. A deployed magic program has bytecode.
+    if !magic_program.executable || magic_program.data_is_empty() {
         return Ok(());
     }
     let builder = MagicIntentBundleBuilder::new(
@@ -4420,7 +4422,7 @@ pub struct SyncVault<'info> {
         seeds = [MARKET_SEED, market.id_hash.as_ref()],
         bump = market.bump
     )]
-    pub market: Account<'info, Market>,
+    pub market: Box<Account<'info, Market>>,
     #[account(
         mut,
         seeds = [POS_SEED, market.key().as_ref(), owner.key().as_ref(), set_hash.as_ref()],
@@ -4751,12 +4753,13 @@ pub struct WriteGridDump<'info> {
 pub struct CommitBook<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
+    // Boxed: `Market` + `Committee` together blow the 4 KiB SBF frame in `try_accounts`.
     #[account(
         mut,
         seeds = [MARKET_SEED, market.id_hash.as_ref()],
         bump = market.bump
     )]
-    pub market: Account<'info, Market>,
+    pub market: Box<Account<'info, Market>>,
     /// CHECK: grid buffer PDA committed with the market.
     #[account(
         mut,
@@ -4765,9 +4768,9 @@ pub struct CommitBook<'info> {
     )]
     pub grid: AccountInfo<'info>,
     #[account(seeds = [COMMITTEE_SEED], bump = committee.bump)]
-    pub committee: Account<'info, Committee>,
+    pub committee: Box<Account<'info, Committee>>,
     #[account(seeds = [PROTOCOL_SEED], bump = protocol.bump)]
-    pub protocol: Account<'info, Protocol>,
+    pub protocol: Box<Account<'info, Protocol>>,
     /// CHECK: MagicBlock magic program. CPI is skipped when it is not executable (L1 tests).
     #[account(address = MAGIC_PROGRAM_ID)]
     pub magic_program: AccountInfo<'info>,

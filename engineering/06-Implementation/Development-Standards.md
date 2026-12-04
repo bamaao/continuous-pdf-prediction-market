@@ -1,7 +1,7 @@
 # Development Standards
 
 **Document ID:** DEV-STD-CPM-001
-**Version:** 1.0.1
+**Version:** 1.0.2
 **Status:** In Review
 **Owner:** Software Engineer
 **Author:** Software Engineer
@@ -17,6 +17,7 @@
 |---|---|---|---|
 | 1.0.0 | 2026-12-04 | Software Engineer | Phase 6 standards taken from the working tree and the G5 design set. |
 | 1.0.1 | 2026-12-04 | Software Engineer | Records the local fmt and clippy pass and the candidate commit. Does not sign Gate P8. |
+| 1.0.2 | 2026-12-04 | Software Engineer | Points OI-IMP-001 at API-CPM-001 1.0.4. Does not sign Gate P8. |
 
 ## Approval
 
@@ -186,7 +187,7 @@ A change is complete for Gate G6 only when methodology §8.4 holds:
 
 | ID | Issue |
 |---|---|
-| OI-IMP-001 | Closed. `POST /v1/tickets` is API-READ-009 in API-CPM-001 1.0.3. |
+| OI-IMP-001 | Closed. `POST /v1/tickets` is API-READ-009 in API-CPM-001 1.0.4. |
 | OI-IMP-002 | No workflow runs the commands. The local fmt and clippy commands in CICD-CPM-001 §3 exited 0 on 2026-12-04. |
 | OI-IMP-003 | Closed by the commit that contains this correction. That commit is the candidate revision. It is not a Gate P8 signature. |
 | OI-IMP-004 | Closed. G6-CPM-001 1.1.0 records the PostgreSQL run. |

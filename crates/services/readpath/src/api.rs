@@ -530,6 +530,20 @@ fn fill_for(
     None
 }
 
+fn ticket_set_hash(row: &FillMeta) -> Result<String, StatusCode> {
+    if row.kind == "skellam" || (row.mask.trim().is_empty() && row.skellam_kind.is_some()) {
+        let kind = row.skellam_kind.ok_or(StatusCode::BAD_REQUEST)?;
+        let a = row.a.unwrap_or(0) as i16;
+        let b = row.b.unwrap_or(0) as i16;
+        return Ok(hex32(&client::market::ids::skellam_ticket(kind, a, b)));
+    }
+    let bytes = crate::compose::mask_bytes(&row.mask)?;
+    if bytes.is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(hex32(&client::market::ids::set_hash(&bytes)))
+}
+
 fn fill_from_meta(row: &FillMeta) -> Result<Fill, crate::domain::DomainError> {
     let mut fill = Fill::new(&row.owner, &row.market)?;
     fill.set_hash = row.set_hash.trim_start_matches("0x").to_ascii_lowercase();
@@ -1973,23 +1987,17 @@ async fn put_ticket(
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut row = body;
-    if row.set_hash.is_empty() {
-        if row.kind == "skellam" {
-            if let Some(kind) = row.skellam_kind {
-                let a = row.a.unwrap_or(0) as i16;
-                let b = row.b.unwrap_or(0) as i16;
-                row.set_hash = hex32(&client::market::ids::skellam_ticket(kind, a, b));
-            }
-        } else if let Ok(bytes) = crate::compose::mask_bytes(&row.mask) {
-            row.set_hash = hex32(&client::market::ids::set_hash(&bytes));
-        }
+    if row.set_hash.trim().is_empty() {
+        row.set_hash = ticket_set_hash(&row)?;
     }
-    if let Ok(fill) = fill_from_meta(&row) {
-        st.catalog
-            .put_fill(&fill)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if row.set_hash.trim().is_empty() {
+        return Err(StatusCode::BAD_REQUEST);
     }
+    let fill = fill_from_meta(&row).map_err(|_| StatusCode::BAD_REQUEST)?;
+    st.catalog
+        .put_fill(&fill)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     st.store.set_fill(row.clone());
     persist_fill_journal(&row);
     Ok(Json(

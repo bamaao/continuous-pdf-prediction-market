@@ -1111,8 +1111,9 @@ pub struct LockBond<'info> {
 #[derive(Accounts)]
 pub struct SlashBond<'info> {
     pub authority: Signer<'info>,
+    // Boxed: the foreign `Market` view alone exceeds the 4 KiB SBF frame.
     #[account(owner = views::MARKET_ID)]
-    pub market: Account<'info, views::Market>,
+    pub market: Box<Account<'info, views::Market>>,
     #[account(owner = views::RESOLUTION_ID, constraint = resolution.market == market.key() @ VaultError::WrongBoard)]
     pub resolution: Box<Account<'info, views::Resolution>>,
     #[account(
@@ -1187,8 +1188,9 @@ pub struct LockChallengeBond<'info> {
 #[derive(Accounts)]
 pub struct SlashChallengeBond<'info> {
     pub authority: Signer<'info>,
+    // Boxed: the foreign `Market` view alone exceeds the 4 KiB SBF frame.
     #[account(owner = views::MARKET_ID)]
-    pub market: Account<'info, views::Market>,
+    pub market: Box<Account<'info, views::Market>>,
     #[account(owner = views::RESOLUTION_ID, constraint = resolution.market == market.key() @ VaultError::WrongBoard)]
     pub resolution: Box<Account<'info, views::Resolution>>,
     #[account(
