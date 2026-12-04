@@ -1,14 +1,15 @@
 //! Local websocket / RPC poller. Yellowstone is the production transport; this is the local path.
 
 use crate::store::{
-    persist_projections, stored_ledger_genesis, wipe_projection_tables, write_ledger_genesis, LayerRow, MarketProj,
-    MemoryStore, OutcomeSnap, PositionRow, QuoteRow, ResolutionRow,
+    persist_projections, stored_ledger_genesis, wipe_projection_tables, write_ledger_genesis,
+    LayerRow, MarketProj, MemoryStore, OutcomeSnap, PositionRow, QuoteRow, ResolutionRow,
 };
-use anyhow::Result;
 use crate::store::{CommitteeSnap, ProtocolSnap};
+use anyhow::Result;
 use client::{
-    board, committee_pda, concat_grid_shards, decode_board, decode_claim, decode_committee, decode_grid,
-    decode_layer, decode_market, decode_pool, decode_loss_pool, decode_position, decode_protocol, decode_quote, decode_resolution, decode_committee_bond, decode_risk_book,
+    board, committee_pda, concat_grid_shards, decode_board, decode_claim, decode_committee,
+    decode_committee_bond, decode_grid, decode_layer, decode_loss_pool, decode_market, decode_pool,
+    decode_position, decode_protocol, decode_quote, decode_resolution, decode_risk_book,
     decode_tap, grid_shard_pda, protocol_pda, risk_book,
 };
 use math::settle::usdc;
@@ -20,6 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Ledger snapshot → projection. `C_R` is locked+filled D from the risk book (0 if none).
+#[allow(clippy::too_many_arguments)]
 pub fn project(
     market: String,
     family: u8,
@@ -36,7 +38,8 @@ pub fn project(
     risk_c_r: Option<u64>,
     slot: u64,
 ) -> Option<MarketProj> {
-    if n == 0 || p0.len() != n as usize || theta.len() != n as usize || exposure.len() != n as usize {
+    if n == 0 || p0.len() != n as usize || theta.len() != n as usize || exposure.len() != n as usize
+    {
         return None;
     }
     let (mut trading_revenue, mut premium_payable) = (market_trading_revenue, 0u64);
@@ -92,12 +95,17 @@ where
     let mut tickets: HashMap<String, u64> = HashMap::new();
     let mut stake: HashMap<String, u64> = HashMap::new();
     for data in datas {
-        let Ok(pos) = decode_position(data) else { continue };
+        let Ok(pos) = decode_position(data) else {
+            continue;
+        };
         if pos.q <= 0 {
             continue;
         }
         let m = pos.market.to_string();
-        owners.entry(m.clone()).or_default().insert(pos.owner.to_string());
+        owners
+            .entry(m.clone())
+            .or_default()
+            .insert(pos.owner.to_string());
         *tickets.entry(m.clone()).or_default() += 1;
         *stake.entry(m).or_default() += pos.cost_paid;
     }
@@ -111,7 +119,11 @@ where
         .collect()
 }
 
-pub async fn reconcile_ledger(rpc_url: &str, store: &MemoryStore, pool: &sqlx::PgPool) -> Result<()> {
+pub async fn reconcile_ledger(
+    rpc_url: &str,
+    store: &MemoryStore,
+    pool: &sqlx::PgPool,
+) -> Result<()> {
     let rpc = RpcClient::new_with_commitment(rpc_url.to_string(), CommitmentConfig::confirmed());
     let Ok(genesis) = rpc.get_genesis_hash().await else {
         return Ok(());
@@ -119,7 +131,11 @@ pub async fn reconcile_ledger(rpc_url: &str, store: &MemoryStore, pool: &sqlx::P
     apply_genesis(store, Some(pool), genesis.to_string()).await
 }
 
-async fn apply_genesis(store: &MemoryStore, pool: Option<&sqlx::PgPool>, genesis: String) -> Result<()> {
+async fn apply_genesis(
+    store: &MemoryStore,
+    pool: Option<&sqlx::PgPool>,
+    genesis: String,
+) -> Result<()> {
     if store.ledger_genesis().as_deref() == Some(genesis.as_str()) {
         return Ok(());
     }
@@ -131,7 +147,8 @@ async fn apply_genesis(store: &MemoryStore, pool: Option<&sqlx::PgPool>, genesis
         store.wipe_derived();
         wipe_projection_tables(p).await?;
         write_ledger_genesis(p, &genesis).await?;
-        let hb = std::env::var("KEEPER_HEARTBEAT_PATH").unwrap_or_else(|_| "tmp/keeper-heartbeat.json".into());
+        let hb = std::env::var("KEEPER_HEARTBEAT_PATH")
+            .unwrap_or_else(|_| "tmp/keeper-heartbeat.json".into());
         let _ = std::fs::remove_file(hb);
         eprintln!("indexer: ledger genesis changed; dropped stale projections");
     } else {
@@ -141,7 +158,11 @@ async fn apply_genesis(store: &MemoryStore, pool: Option<&sqlx::PgPool>, genesis
     Ok(())
 }
 
-pub async fn poll_once(rpc: &RpcClient, store: &MemoryStore, pool: Option<&sqlx::PgPool>) -> Result<u64> {
+pub async fn poll_once(
+    rpc: &RpcClient,
+    store: &MemoryStore,
+    pool: Option<&sqlx::PgPool>,
+) -> Result<u64> {
     if let Ok(genesis) = rpc.get_genesis_hash().await {
         apply_genesis(store, pool, genesis.to_string()).await?;
     }
@@ -151,7 +172,9 @@ pub async fn poll_once(rpc: &RpcClient, store: &MemoryStore, pool: Option<&sqlx:
     let stats = position_stats(accounts.iter().map(|(_, a)| a.data.as_slice()));
     let mut tickets = Vec::new();
     for (key, acc) in &accounts {
-        let Ok(pos) = decode_position(&acc.data) else { continue };
+        let Ok(pos) = decode_position(&acc.data) else {
+            continue;
+        };
         if pos.cost_paid == 0 && pos.q <= 0 {
             continue;
         }
@@ -233,14 +256,19 @@ pub async fn poll_once(rpc: &RpcClient, store: &MemoryStore, pool: Option<&sqlx:
     if let Ok(vaccs) = rpc.get_program_accounts(&client::vault::ID).await {
         for (_, acc) in vaccs {
             if let Ok(b) = decode_committee_bond(&acc.data) {
-                bonds.insert(b.market.to_string(), (b.holder.to_string(), b.amount, b.slashed));
+                bonds.insert(
+                    b.market.to_string(),
+                    (b.holder.to_string(), b.amount, b.slashed),
+                );
             }
         }
     }
     if let Ok(resaccs) = rpc.get_program_accounts(&client::resolution::ID).await {
         let mut rows = Vec::new();
         for (key, acc) in resaccs {
-            let Ok(r) = decode_resolution(&acc.data) else { continue };
+            let Ok(r) = decode_resolution(&acc.data) else {
+                continue;
+            };
             let n = r.n as usize;
             let (bond_holder, bond_locked, bond_slashed) = bonds
                 .get(&r.market.to_string())
@@ -305,6 +333,7 @@ pub async fn poll_once(rpc: &RpcClient, store: &MemoryStore, pool: Option<&sqlx:
         if let Ok(p) = decode_protocol(&acc.data) {
             store.set_protocol(ProtocolSnap {
                 platform: p.platform.to_string(),
+                keeper: p.keeper.to_string(),
                 fee_bps: p.fee_bps,
                 fee_timing: p.fee_timing,
                 report_window_secs: p.report_window_secs,
@@ -325,7 +354,9 @@ pub async fn poll_once(rpc: &RpcClient, store: &MemoryStore, pool: Option<&sqlx:
         .filter_map(|(key, acc)| decode_market(&acc.data).ok().map(|_| key.to_string()))
         .collect();
     for (key, acc) in accounts {
-        let Ok(mkt) = decode_market(&acc.data) else { continue };
+        let Ok(mkt) = decode_market(&acc.data) else {
+            continue;
+        };
         let count = client::market::state::Grid::shard_count(mkt.n);
         let mut parts = Vec::new();
         let mut missing = false;
@@ -455,7 +486,12 @@ pub async fn poll_once(rpc: &RpcClient, store: &MemoryStore, pool: Option<&sqlx:
     Ok(slot)
 }
 
-pub fn spawn_poller(url: String, store: Arc<MemoryStore>, pool: Option<sqlx::PgPool>, every_ms: u64) {
+pub fn spawn_poller(
+    url: String,
+    store: Arc<MemoryStore>,
+    pool: Option<sqlx::PgPool>,
+    every_ms: u64,
+) {
     tokio::spawn(async move {
         let rpc = RpcClient::new_with_commitment(url, CommitmentConfig::confirmed());
         let wait = every_ms.max(INDEXER_POLL_MIN_MS);
@@ -492,8 +528,16 @@ fn outcome_snap(o: &client::resolution::Outcome) -> OutcomeSnap {
 fn outcome_label(family: u8, kind: u8, a: i128, b: i128) -> String {
     match kind {
         0 => {
-            let ha = if a > 10 { "10+".to_string() } else { a.to_string() };
-            let aw = if b > 10 { "10+".to_string() } else { b.to_string() };
+            let ha = if a > 10 {
+                "10+".to_string()
+            } else {
+                a.to_string()
+            };
+            let aw = if b > 10 {
+                "10+".to_string()
+            } else {
+                b.to_string()
+            };
             format!("{ha}-{aw}")
         }
         1 => {

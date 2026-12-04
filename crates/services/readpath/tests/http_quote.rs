@@ -14,7 +14,10 @@ use tower::ServiceExt;
 
 fn seeded() -> (Arc<MemoryStore>, String) {
     let n = 8u16;
-    let p0: Vec<i128> = uniform_prior(n as usize).into_iter().map(|q| q.raw()).collect();
+    let p0: Vec<i128> = uniform_prior(n as usize)
+        .into_iter()
+        .map(|q| q.raw())
+        .collect();
     let mut theta = vec![0i128; n as usize];
     let mut exposure = vec![0i128; n as usize];
     theta[0] = Q64::from_int(10).raw();
@@ -23,6 +26,7 @@ fn seeded() -> (Arc<MemoryStore>, String) {
     let store = Arc::new(MemoryStore::new());
     store.set_protocol(ProtocolSnap {
         platform: solana_sdk::pubkey::Pubkey::new_from_array([7u8; 32]).to_string(),
+        keeper: solana_sdk::pubkey::Pubkey::new_from_array([9u8; 32]).to_string(),
         fee_bps: 0,
         fee_timing: 0,
         report_window_secs: 86_400,
@@ -62,11 +66,11 @@ fn seeded() -> (Arc<MemoryStore>, String) {
         report_open_ts: 0,
         extra_a: 0,
         extra_b: 0,
-            extra_u2: 0,
-            delegated: false,
-            platform: String::new(),
-            creator: String::new(),
-        });
+        extra_u2: 0,
+        delegated: false,
+        platform: String::new(),
+        creator: String::new(),
+    });
     store.replace_positions(vec![readpath::PositionRow {
         position: "Pos111111111111111111111111111111111111111".into(),
         owner: "Owner1111111111111111111111111111111111111".into(),
@@ -105,8 +109,14 @@ async fn http_quote_matches_math_on_same_theta() {
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(v["p_s_raw"].as_str().unwrap(), expect.p_s.raw().to_string());
     assert_eq!(v["c_s_raw"].as_str().unwrap(), expect.c_s.raw().to_string());
-    assert_eq!(v["coverage_bps"].as_u64().unwrap(), quote::q_bps(expect.coverage));
-    assert_eq!(v["rho_hat_bps"].as_u64().unwrap(), quote::q_bps(expect.rho_hat));
+    assert_eq!(
+        v["coverage_bps"].as_u64().unwrap(),
+        quote::q_bps(expect.coverage)
+    );
+    assert_eq!(
+        v["rho_hat_bps"].as_u64().unwrap(),
+        quote::q_bps(expect.rho_hat)
+    );
     assert_eq!(v["l_max_usdc"].as_u64().unwrap(), expect.l_max_usdc);
     assert_eq!(v["c_max_usdc"].as_u64().unwrap(), expect.c_max_usdc);
     assert_eq!(v["slot"].as_u64().unwrap(), 7);
@@ -142,7 +152,10 @@ async fn info_desk_is_implied_pdf_not_e() {
     assert_eq!(e0, 10);
     assert_ne!(p0, e0);
     assert_eq!(v["rho_bps"].as_u64().unwrap(), 10_000);
-    assert_eq!(v["peak_risk"]["payout_usdc"].as_u64().unwrap(), v["l_max_usdc"].as_u64().unwrap());
+    assert_eq!(
+        v["peak_risk"]["payout_usdc"].as_u64().unwrap(),
+        v["l_max_usdc"].as_u64().unwrap()
+    );
     assert_eq!(v["peak_risk"]["cell"].as_u64().unwrap(), 0);
 }
 
@@ -218,9 +231,24 @@ async fn book_snapshot_feeds_wasm_preview() {
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     let snap = math_wasm::BookSnap {
         beta_raw: v["beta_raw"].as_str().unwrap().into(),
-        p0_raw: v["p0_raw"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().into()).collect(),
-        theta_raw: v["theta_raw"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().into()).collect(),
-        exposure_raw: v["exposure_raw"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().into()).collect(),
+        p0_raw: v["p0_raw"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().into())
+            .collect(),
+        theta_raw: v["theta_raw"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().into())
+            .collect(),
+        exposure_raw: v["exposure_raw"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().into())
+            .collect(),
         trading_revenue: v["trading_revenue"].as_u64().unwrap(),
         premium_payable: v["premium_payable"].as_u64().unwrap(),
         c_m: v["c_m"].as_u64().unwrap(),
@@ -246,7 +274,8 @@ async fn compose_deposit_is_client_instruction() {
                 .uri("/v1/compose")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    serde_json::json!({"op":"deposit","owner": owner.to_string(), "amount": 9}).to_string(),
+                    serde_json::json!({"op":"deposit","owner": owner.to_string(), "amount": 9})
+                        .to_string(),
                 ))
                 .unwrap(),
         )
@@ -256,7 +285,9 @@ async fn compose_deposit_is_client_instruction() {
     let bytes = res.into_body().collect().await.unwrap().to_bytes();
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(v["program_id"], want.program_id.to_string());
-    let data = base64::engine::general_purpose::STANDARD.decode(v["data_b64"].as_str().unwrap()).unwrap();
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(v["data_b64"].as_str().unwrap())
+        .unwrap();
     assert_eq!(data, want.data);
 }
 
@@ -398,7 +429,10 @@ async fn preview_uses_math_wasm_on_same_theta() {
     assert_eq!(v["n"].as_u64().unwrap(), 8);
     assert!(!v["p_s_raw"].as_str().unwrap().is_empty());
     assert_eq!(v["fee_bps"].as_u64().unwrap(), 0);
-    assert_eq!(v["pay_usdc"].as_u64().unwrap(), v["c_s_usdc"].as_u64().unwrap());
+    assert_eq!(
+        v["pay_usdc"].as_u64().unwrap(),
+        v["c_s_usdc"].as_u64().unwrap()
+    );
     assert_eq!(v["payout_if_miss_usdc"].as_u64().unwrap(), 0);
     assert_eq!(v["face_usdc"].as_u64().unwrap(), 1);
 }
@@ -430,7 +464,12 @@ async fn health_and_list() {
     let app = router(store);
     let health = app
         .clone()
-        .oneshot(Request::builder().uri("/v1/health").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(health.status(), StatusCode::OK);
@@ -438,7 +477,12 @@ async fn health_and_list() {
     let health_v: serde_json::Value = serde_json::from_slice(&health_bytes).unwrap();
     assert_eq!(health_v["pg"], false);
     let list = app
-        .oneshot(Request::builder().uri("/v1/markets").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/markets")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(list.status(), StatusCode::OK);
@@ -623,7 +667,11 @@ async fn list_markets_search_and_paginate() {
     let vs: serde_json::Value =
         serde_json::from_slice(&skel.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert!(vs["total"].as_u64().unwrap() >= 1);
-    assert!(vs["items"].as_array().unwrap().iter().all(|it| it["family"] == 0));
+    assert!(vs["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|it| it["family"] == 0));
 }
 
 #[tokio::test]
@@ -653,7 +701,12 @@ async fn ops_status_create_platform_is_not_market_platform() {
     let (store, _) = seeded();
     let app = router(store);
     let res = app
-        .oneshot(Request::builder().uri("/v1/ops/status").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/ops/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::OK);
@@ -715,7 +768,12 @@ async fn owner_risk_lists_indexed_quotes() {
         "Plat11111111111111111111111111111111111111"
     );
     let pool = app
-        .oneshot(Request::builder().uri("/v1/pool").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/pool")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     let p: serde_json::Value =
@@ -803,7 +861,9 @@ async fn listings_survive_reload_from_disk() {
     );
     let b = MemoryStore::new();
     b.persist_listings(&path);
-    let got = b.listing_of("Mkt111111111111111111111111111111111111111").expect("listing");
+    let got = b
+        .listing_of("Mkt111111111111111111111111111111111111111")
+        .expect("listing");
     assert_eq!(got.title, "US CPI YoY");
     assert_eq!(got.tags, vec!["macro".to_string()]);
     assert_eq!(got.category, "macro");
@@ -870,7 +930,12 @@ async fn put_and_get_listing() {
         .unwrap();
     assert_eq!(post_tags.status(), StatusCode::OK);
     let list = app
-        .oneshot(Request::builder().uri("/v1/markets?tag=epl").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/markets?tag=epl")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     let page: serde_json::Value =
@@ -898,12 +963,21 @@ async fn catalog_tags_add_and_delete_unused_only() {
     assert_eq!(add.status(), StatusCode::OK);
     let listed = app
         .clone()
-        .oneshot(Request::builder().uri("/v1/tags").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/tags")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     let tags: serde_json::Value =
         serde_json::from_slice(&listed.into_body().collect().await.unwrap().to_bytes()).unwrap();
-    assert!(tags["items"].as_array().unwrap().iter().any(|t| t["name"] == "serie a" && t["used"] == 0));
+    assert!(tags["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["name"] == "serie a" && t["used"] == 0));
     let attach = app
         .clone()
         .oneshot(
@@ -1094,7 +1168,8 @@ async fn comments_reject_empty_or_oversized() {
                 .uri(format!("/v1/markets/{market}/comments"))
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    serde_json::json!({ "author": COMMENT_WALLET, "body": "x".repeat(2001) }).to_string(),
+                    serde_json::json!({ "author": COMMENT_WALLET, "body": "x".repeat(2001) })
+                        .to_string(),
                 ))
                 .unwrap(),
         )
@@ -1179,7 +1254,8 @@ async fn review_system_queues_then_reviewer_approves() {
                 .uri("/v1/review")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    serde_json::json!({ "id": id, "reviewer": REVIEW_WALLET, "action": "approve" }).to_string(),
+                    serde_json::json!({ "id": id, "reviewer": REVIEW_WALLET, "action": "approve" })
+                        .to_string(),
                 ))
                 .unwrap(),
         )
@@ -1189,7 +1265,11 @@ async fn review_system_queues_then_reviewer_approves() {
     let done: serde_json::Value =
         serde_json::from_slice(&decide.into_body().collect().await.unwrap().to_bytes()).unwrap();
     assert_eq!(done["status_name"], "approved");
-    assert!(done["logs"].as_array().unwrap().iter().any(|l| l["action"] == "approve"));
+    assert!(done["logs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|l| l["action"] == "approve"));
 
     let opened = app
         .oneshot(
@@ -1336,7 +1416,8 @@ async fn open_listing_locks_english_allows_i18n() {
                 .uri("/v1/review")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    serde_json::json!({ "id": id, "reviewer": REVIEW_WALLET, "action": "approve" }).to_string(),
+                    serde_json::json!({ "id": id, "reviewer": REVIEW_WALLET, "action": "approve" })
+                        .to_string(),
                 ))
                 .unwrap(),
         )
@@ -1509,7 +1590,10 @@ async fn geo_ip_hides_blocked_listing() {
 #[tokio::test]
 async fn compose_buy_after_close_ts_is_forbidden() {
     let n = 8u16;
-    let p0: Vec<i128> = uniform_prior(n as usize).into_iter().map(|q| q.raw()).collect();
+    let p0: Vec<i128> = uniform_prior(n as usize)
+        .into_iter()
+        .map(|q| q.raw())
+        .collect();
     let market_pk = solana_sdk::pubkey::Pubkey::new_unique();
     let market = market_pk.to_string();
     let store = Arc::new(MemoryStore::new());
@@ -1544,11 +1628,11 @@ async fn compose_buy_after_close_ts_is_forbidden() {
         report_open_ts: 0,
         extra_a: 0,
         extra_b: 0,
-            extra_u2: 0,
-            delegated: false,
-            platform: String::new(),
-            creator: String::new(),
-        });
+        extra_u2: 0,
+        delegated: false,
+        platform: String::new(),
+        creator: String::new(),
+    });
     let owner = solana_sdk::pubkey::Pubkey::new_unique();
     let app = router(store);
     let res = app
@@ -1685,14 +1769,21 @@ async fn list_markets_defaults_trading_and_stake_order() {
 
     let def = app
         .clone()
-        .oneshot(Request::builder().uri("/v1/markets?limit=20").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/v1/markets?limit=20")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     let v: serde_json::Value =
         serde_json::from_slice(&def.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let items = v["items"].as_array().unwrap();
     assert!(items.iter().all(|it| it["status"] == 1));
-    assert!(items.iter().all(|it| it["market"] != "Set111111111111111111111111111111111111111"));
+    assert!(items
+        .iter()
+        .all(|it| it["market"] != "Set111111111111111111111111111111111111111"));
     let stakes: Vec<u64> = items
         .iter()
         .map(|it| it["stake_usdc"].as_u64().unwrap_or(0))
@@ -1700,7 +1791,10 @@ async fn list_markets_defaults_trading_and_stake_order() {
     let mut ordered = stakes.clone();
     ordered.sort_by(|a, b| b.cmp(a));
     assert_eq!(stakes, ordered);
-    assert_eq!(items[0]["market"], "Hot111111111111111111111111111111111111111");
+    assert_eq!(
+        items[0]["market"],
+        "Hot111111111111111111111111111111111111111"
+    );
 
     let all = app
         .oneshot(

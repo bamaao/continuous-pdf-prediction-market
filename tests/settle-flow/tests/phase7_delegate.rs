@@ -8,9 +8,9 @@ use solana_sdk::clock::Clock;
 use solana_sdk::instruction::Instruction;
 use solana_sdk::pubkey::Pubkey;
 use solana_sdk::signature::{Keypair, Signer};
-use solana_sdk::system_instruction;
-use solana_sdk::system_program;
 use solana_sdk::transaction::Transaction;
+use solana_system_interface::instruction as system_instruction;
+use solana_system_interface::program as system_program;
 
 fn q(n: i64) -> i128 {
     Q64::from_int(n).raw()
@@ -129,7 +129,9 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
             1_000_000,
         )
         .unwrap();
-        send(&mut ctx, vec![create, mint_to], &[&mint_auth]).await.unwrap();
+        send(&mut ctx, vec![create, mint_to], &[&mint_auth])
+            .await
+            .unwrap();
     }
 
     let (config, _) = Pubkey::find_program_address(&[vault::VAULT_SEED], &vault::ID);
@@ -157,7 +159,8 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     .unwrap();
 
     for owner in [&creator, &alice] {
-        let (user, _) = Pubkey::find_program_address(&[vault::USER_SEED, owner.pubkey().as_ref()], &vault::ID);
+        let (user, _) =
+            Pubkey::find_program_address(&[vault::USER_SEED, owner.pubkey().as_ref()], &vault::ID);
         send(
             &mut ctx,
             vec![Instruction {
@@ -184,15 +187,42 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     let topic = *b"phase7-delegate_________________";
     let tag = *b"er______________________________";
     let id_hash = market::ids::interval(1, &topic, &tag);
-    let (market_pda, _) = Pubkey::find_program_address(&[market::state::MARKET_SEED, &id_hash], &market::ID);
-    let (grid_pda, _) = Pubkey::find_program_address(&[market::state::GRID_SEED, market_pda.as_ref()], &market::ID);
-    let (committee, _) = Pubkey::find_program_address(&[market::state::COMMITTEE_SEED], &market::ID);
+    let (market_pda, _) =
+        Pubkey::find_program_address(&[market::state::MARKET_SEED, &id_hash], &market::ID);
+    let (grid_pda, _) = Pubkey::find_program_address(
+        &[market::state::GRID_SEED, market_pda.as_ref()],
+        &market::ID,
+    );
+    let (protocol, _) = Pubkey::find_program_address(&[market::state::PROTOCOL_SEED], &market::ID);
+    let (committee, _) =
+        Pubkey::find_program_address(&[market::state::COMMITTEE_SEED], &market::ID);
+    send(
+        &mut ctx,
+        vec![client::init_protocol(
+            creator.pubkey(),
+            market::state::ProtocolArgs {
+                platform: creator.pubkey(),
+                fee_bps: 0,
+                fee_timing: 0,
+                report_window_secs: 400,
+                challenge_secs: 20,
+                committee_bond: 1,
+                tap_cap_max: 0,
+                alpha_r_bps: 7_000,
+                keeper: creator.pubkey(),
+            },
+        )],
+        &[&creator],
+    )
+    .await
+    .unwrap();
     send(
         &mut ctx,
         vec![Instruction {
             program_id: market::ID,
             accounts: market::accounts::InitCommittee {
                 authority: creator.pubkey(),
+                protocol,
                 committee,
                 system_program: system_program::ID,
             }
@@ -208,30 +238,10 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     .await
     .unwrap();
 
-    send(
-        &mut ctx,
-        vec![client::init_protocol(
-            creator.pubkey(),
-            market::state::ProtocolArgs {
-                platform: creator.pubkey(),
-                fee_bps: 0,
-                fee_timing: 0,
-                report_window_secs: 400,
-                challenge_secs: 20,
-                committee_bond: 1,
-                tap_cap_max: 0,
-                alpha_r_bps: 7_000,
-            },
-        )],
-        &[&creator],
-    )
-    .await
-    .unwrap();
-
     let args = market::state::IntervalArgs {
         common: market::state::CreateCommon {
             id_hash,
-            n: 8,
+            n: 32,
             close_ts: 1_000,
             risk_lock_ts: 1_000,
             beta: q(100),
@@ -268,14 +278,20 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
                 system_program: system_program::ID,
             }
             .to_account_metas(None),
-            data: market::instruction::CreateGaussianMarket { id_hash, n: 8, args }.data(),
+            data: market::instruction::CreateGaussianMarket {
+                id_hash,
+                n: 32,
+                args,
+            }
+            .data(),
         }],
         &[&creator],
     )
     .await
     .unwrap();
 
-    let (board, _) = Pubkey::find_program_address(&[vault::BOARD_SEED, market_pda.as_ref()], &vault::ID);
+    let (board, _) =
+        Pubkey::find_program_address(&[vault::BOARD_SEED, market_pda.as_ref()], &vault::ID);
     let (creator_vault, _) =
         Pubkey::find_program_address(&[vault::USER_SEED, creator.pubkey().as_ref()], &vault::ID);
     send(
@@ -298,9 +314,11 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     .await
     .unwrap();
 
-    let set_mask = vec![0b0000_0001];
-    let (uv, _) = Pubkey::find_program_address(&[vault::USER_SEED, alice.pubkey().as_ref()], &vault::ID);
-    let buy = |nonce: u64| client::buy_set(alice.pubkey(), market_pda, set_mask.clone(), q(1), nonce);
+    let set_mask = vec![0b0000_0001, 0, 0, 0];
+    let (uv, _) =
+        Pubkey::find_program_address(&[vault::USER_SEED, alice.pubkey().as_ref()], &vault::ID);
+    let buy =
+        |nonce: u64| client::buy_set(alice.pubkey(), market_pda, set_mask.clone(), q(1), nonce);
     send(&mut ctx, vec![buy(1)], &[&alice]).await.unwrap();
 
     send(
@@ -314,14 +332,24 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     let err = send(&mut ctx, vec![buy(2)], &[&alice]).await.unwrap_err();
     let msg = format!("{err:?}");
     assert!(
-        msg.contains("Custom(6023)")
-            || msg.contains("Custom(6024)")
-            || msg.contains("Delegated"),
+        msg.contains("Custom(6023)") || msg.contains("Custom(6024)") || msg.contains("Delegated"),
         "want Delegated, got {msg}"
     );
 
-    let before_board = ctx.banks_client.get_account(board).await.unwrap().unwrap().data;
-    let before_user = ctx.banks_client.get_account(uv).await.unwrap().unwrap().data;
+    let before_board = ctx
+        .banks_client
+        .get_account(board)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
+    let before_user = ctx
+        .banks_client
+        .get_account(uv)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
     let root = [9u8; 32];
     send(
         &mut ctx,
@@ -330,8 +358,20 @@ async fn delegate_rejects_l1_buy_commit_leaves_vault() {
     )
     .await
     .unwrap();
-    let after_board = ctx.banks_client.get_account(board).await.unwrap().unwrap().data;
-    let after_user = ctx.banks_client.get_account(uv).await.unwrap().unwrap().data;
+    let after_board = ctx
+        .banks_client
+        .get_account(board)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
+    let after_user = ctx
+        .banks_client
+        .get_account(uv)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
     assert_eq!(before_board, after_board, "commit must not write board");
     assert_eq!(before_user, after_user, "commit must not write user vault");
 

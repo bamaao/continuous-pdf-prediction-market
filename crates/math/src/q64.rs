@@ -85,7 +85,10 @@ impl Q64 {
 
     /// Natural exp with silent clamp to ±16. For priors / soft paths only — never trading costs.
     pub fn exp(self) -> Self {
-        let x = self.clamp(Self::from_int(-Self::EXP_ABS_MAX), Self::from_int(Self::EXP_ABS_MAX));
+        let x = self.clamp(
+            Self::from_int(-Self::EXP_ABS_MAX),
+            Self::from_int(Self::EXP_ABS_MAX),
+        );
         x.exp_unchecked()
     }
 
@@ -112,7 +115,11 @@ impl Q64 {
 
     fn round_i32(self) -> i32 {
         let half = 1i128 << (FRAC_BITS - 1);
-        let adj = if self.0 >= 0 { self.0 + half } else { self.0 - half };
+        let adj = if self.0 >= 0 {
+            self.0 + half
+        } else {
+            self.0 - half
+        };
         (adj >> FRAC_BITS).clamp(i32::MIN as i128, i32::MAX as i128) as i32
     }
 
@@ -261,9 +268,7 @@ fn div_q64(a: i128, b: i128) -> Option<i128> {
     if int_q > i64::MAX as u128 {
         return None;
     }
-    let mag = int_q
-        .checked_shl(64)?
-        .checked_add(frac)?;
+    let mag = int_q.checked_shl(64)?.checked_add(frac)?;
     if mag > i128::MAX as u128 {
         return None;
     }
@@ -315,16 +320,30 @@ mod tests {
     fn exp_ln_one() {
         let e = Q64::ONE.exp();
         let back = e.ln();
-        assert!(back.approx_eq(Q64::ONE, 1 << 50), "ln(e) got {}", back.raw());
+        assert!(
+            back.approx_eq(Q64::ONE, 1 << 50),
+            "ln(e) got {}",
+            back.raw()
+        );
     }
 
     #[test]
     fn exp_range_reduce_two() {
         let two = LN2.exp();
-        assert!(two.approx_eq(Q64::from_int(2), 1 << 40), "exp(ln2)={}", two.raw());
+        assert!(
+            two.approx_eq(Q64::from_int(2), 1 << 40),
+            "exp(ln2)={}",
+            two.raw()
+        );
         let half = Q64::from_raw(-LN2.raw()).exp();
-        assert!(half.approx_eq(Q64::from_ratio(1, 2), 1 << 40), "exp(-ln2)={}", half.raw());
-        let prod = Q64::ONE.exp().saturating_mul(Q64::from_raw(-Q64::ONE.raw()).exp());
+        assert!(
+            half.approx_eq(Q64::from_ratio(1, 2), 1 << 40),
+            "exp(-ln2)={}",
+            half.raw()
+        );
+        let prod = Q64::ONE
+            .exp()
+            .saturating_mul(Q64::from_raw(-Q64::ONE.raw()).exp());
         assert!(prod.approx_eq(Q64::ONE, 1 << 40), "e*e^-1={}", prod.raw());
     }
 

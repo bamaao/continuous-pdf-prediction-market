@@ -6,12 +6,10 @@
 use anchor_lang::prelude::{pubkey, Pubkey};
 
 /// Circle official SPL USDC on Solana mainnet-beta.
-pub const CIRCLE_USDC_MAINNET: Pubkey =
-    pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+pub const CIRCLE_USDC_MAINNET: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 
 /// Circle official SPL USDC on Solana devnet (Circle faucet mint).
-pub const CIRCLE_USDC_DEVNET: Pubkey =
-    pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
+pub const CIRCLE_USDC_DEVNET: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 
 /// Cluster USDC mint. Default is mainnet (fail closed). Devnet builds use `--features devnet`.
 #[cfg(feature = "devnet")]

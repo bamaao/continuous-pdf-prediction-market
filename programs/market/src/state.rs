@@ -95,7 +95,7 @@ pub struct Market {
     pub report_open_ts: i64,
     /// USDC locked by the committee. Slashed if the platform writes $x^*$ after a missed report.
     pub committee_bond: u64,
-    /// Σ position `cost_paid` (buy +, sell −min(cost_paid, proceeds)). VOID ρ = min(1, R / basis).
+    /// Σ position `cost_paid` (buy +, sell −min(cost_paid, proceeds)). A void refunds this basis.
     pub cost_basis: u64,
     /// Active wide fill's set_mask (bit-packed, `ceil(n/8)` used). Lets halt/cancel revert without off-chain mask.
     pub wide_mask: [u8; 128],
@@ -145,11 +145,13 @@ pub struct Protocol {
     pub committee_bond: u64,
     pub tap_cap_max: u64,
     pub alpha_r_bps: u16,
+    /// Deployed checkpoint signer. Not the market creator and not a committee seat.
+    pub keeper: Pubkey,
     pub bump: u8,
 }
 
 impl Protocol {
-    pub const SIZE: usize = 8 + 32 + 2 + 1 + 8 + 8 + 8 + 8 + 2 + 1;
+    pub const SIZE: usize = 8 + 32 + 2 + 1 + 8 + 8 + 8 + 8 + 2 + 32 + 1;
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -162,6 +164,7 @@ pub struct ProtocolArgs {
     pub committee_bond: u64,
     pub tap_cap_max: u64,
     pub alpha_r_bps: u16,
+    pub keeper: Pubkey,
 }
 
 impl Committee {
@@ -222,7 +225,7 @@ impl Grid {
     }
 
     pub fn shard_count(n: u16) -> u16 {
-        (n + Self::SHARD_CELLS - 1) / Self::SHARD_CELLS
+        n.div_ceil(Self::SHARD_CELLS)
     }
 
     pub fn shard_len(n: u16, ix: u16) -> u16 {
@@ -244,12 +247,12 @@ impl Grid {
             0
         } else {
             let rest = need - Self::CREATE_CAP;
-            (rest + Self::CREATE_CAP - 1) / Self::CREATE_CAP
+            rest.div_ceil(Self::CREATE_CAP)
         }
     }
 
     pub fn mass_steps(n: usize) -> usize {
-        (n + Self::PRIOR_CHUNK - 1) / Self::PRIOR_CHUNK
+        n.div_ceil(Self::PRIOR_CHUNK)
     }
 }
 
@@ -440,7 +443,10 @@ mod tests {
             let mut buf = Vec::new();
             g.try_serialize(&mut buf).unwrap();
             assert_eq!(buf.len(), Grid::space(n), "n={n}");
-            assert_eq!(u32::from_le_bytes(buf[61..65].try_into().unwrap()) as usize, n);
+            assert_eq!(
+                u32::from_le_bytes(buf[61..65].try_into().unwrap()) as usize,
+                n
+            );
         }
         let empty = Grid {
             market: Pubkey::default(),
@@ -512,7 +518,12 @@ mod tests {
         };
         let mut buf = Vec::new();
         m.try_serialize(&mut buf).unwrap();
-        assert!(buf.len() <= Market::SIZE, "serialized {} > SIZE {}", buf.len(), Market::SIZE);
+        assert!(
+            buf.len() <= Market::SIZE,
+            "serialized {} > SIZE {}",
+            buf.len(),
+            Market::SIZE
+        );
         assert_eq!(u16::from_le_bytes(buf[12..14].try_into().unwrap()), 256);
         // vault `lock_committee_bond` reads committee_bond at fixed Borsh offset 540.
         assert_eq!(buf.len(), 716);

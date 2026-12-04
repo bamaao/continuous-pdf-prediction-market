@@ -146,13 +146,7 @@ impl Journal {
     }
 
     /// Append to both copies. Returns the new `trades_root`.
-    pub fn append(
-        &self,
-        market: &str,
-        owner: &str,
-        nonce: u64,
-        sig: &str,
-    ) -> Result<[u8; 32]> {
+    pub fn append(&self, market: &str, owner: &str, nonce: u64, sig: &str) -> Result<[u8; 32]> {
         self.append_ticket(market, owner, nonce, sig, TicketSide::default())
     }
 
@@ -236,7 +230,11 @@ impl Journal {
 }
 
 fn canonical_body(rec: &FillRecord) -> Vec<u8> {
-    format!("{}|{}|{}|{}|{}", rec.seq, rec.market, rec.owner, rec.nonce, rec.sig).into_bytes()
+    format!(
+        "{}|{}|{}|{}|{}",
+        rec.seq, rec.market, rec.owner, rec.nonce, rec.sig
+    )
+    .into_bytes()
 }
 
 fn chain(prev: [u8; 32], body: &[u8]) -> [u8; 32] {

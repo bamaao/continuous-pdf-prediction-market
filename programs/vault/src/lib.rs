@@ -47,7 +47,11 @@ pub mod vault {
     /// Main-wallet deposit. Credits `available`. Mint must be `USDC_MINT`.
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
-        require_keys_eq!(ctx.accounts.usdc_mint.key(), USDC_MINT, VaultError::WrongMint);
+        require_keys_eq!(
+            ctx.accounts.usdc_mint.key(),
+            USDC_MINT,
+            VaultError::WrongMint
+        );
         require_keys_eq!(ctx.accounts.user_ata.mint, USDC_MINT, VaultError::WrongMint);
 
         token::transfer(
@@ -74,16 +78,20 @@ pub mod vault {
     /// LIVE sessions require `trade_pending >= remaining + er_owed` (pending already locks that slice).
     pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
-        require_keys_eq!(ctx.accounts.owner.key(), ctx.accounts.user.owner, VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.owner.key(),
+            ctx.accounts.user.owner,
+            VaultError::NotOwner
+        );
         require_keys_eq!(ctx.accounts.user_ata.mint, USDC_MINT, VaultError::WrongMint);
 
-        let mut locked = accounting::locked(
-            ctx.accounts.user.reserved,
-            ctx.accounts.user.trade_pending,
-        )?;
+        let mut locked =
+            accounting::locked(ctx.accounts.user.reserved, ctx.accounts.user.trade_pending)?;
         let session_ai = ctx.accounts.session.to_account_info();
-        let (expected, _) =
-            Pubkey::find_program_address(&[b"session", ctx.accounts.owner.key().as_ref()], &views::MARKET_ID);
+        let (expected, _) = Pubkey::find_program_address(
+            &[b"session", ctx.accounts.owner.key().as_ref()],
+            &views::MARKET_ID,
+        );
         require_keys_eq!(*session_ai.key, expected, VaultError::NotOwner);
         if session_ai.owner == &views::MARKET_ID && !session_ai.data_is_empty() {
             let data = session_ai.try_borrow_data()?;
@@ -94,12 +102,16 @@ pub mod vault {
             const ER_OWED_OFF: usize = 8 + 32 + 32 + 8 + 8 + 1 + 1 + 1 + 32;
             const UNSYNCED_OFF: usize = ER_OWED_OFF + 8;
             require!(data.len() >= BODY, VaultError::BadSettle);
-            let owner_pk = Pubkey::try_from(&data[8..40]).map_err(|_| error!(VaultError::BadSettle))?;
+            let owner_pk =
+                Pubkey::try_from(&data[8..40]).map_err(|_| error!(VaultError::BadSettle))?;
             require_keys_eq!(owner_pk, ctx.accounts.owner.key(), VaultError::NotOwner);
-            let remaining = u64::from_le_bytes(data[REMAINING_OFF..REMAINING_OFF + 8].try_into().unwrap());
+            let remaining =
+                u64::from_le_bytes(data[REMAINING_OFF..REMAINING_OFF + 8].try_into().unwrap());
             let status = data[STATUS_OFF];
-            let er_owed = u64::from_le_bytes(data[ER_OWED_OFF..ER_OWED_OFF + 8].try_into().unwrap());
-            let unsynced_seats = u16::from_le_bytes(data[UNSYNCED_OFF..UNSYNCED_OFF + 2].try_into().unwrap());
+            let er_owed =
+                u64::from_le_bytes(data[ER_OWED_OFF..ER_OWED_OFF + 8].try_into().unwrap());
+            let unsynced_seats =
+                u16::from_le_bytes(data[UNSYNCED_OFF..UNSYNCED_OFF + 2].try_into().unwrap());
             const SESSION_LIVE: u8 = 1;
             if status == SESSION_LIVE {
                 let budget = remaining
@@ -146,7 +158,11 @@ pub mod vault {
         require!(amount > 0, VaultError::ZeroAmount);
         let (expected, _) = Pubkey::find_program_address(&[b"vault_auth"], &views::RISK_ID);
         require_keys_eq!(ctx.accounts.authority.key(), expected, VaultError::NotOwner);
-        require_keys_eq!(ctx.accounts.owner.key(), ctx.accounts.user.owner, VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.owner.key(),
+            ctx.accounts.user.owner,
+            VaultError::NotOwner
+        );
         let user = &mut ctx.accounts.user;
         let locked = accounting::locked(user.reserved, user.trade_pending)?;
         user.reserved = accounting::lock_add(user.available, locked, user.reserved, amount)?;
@@ -160,7 +176,11 @@ pub mod vault {
         require!(amount > 0, VaultError::ZeroAmount);
         let (expected, _) = Pubkey::find_program_address(&[b"vault_auth"], &views::RISK_ID);
         require_keys_eq!(ctx.accounts.authority.key(), expected, VaultError::NotOwner);
-        require_keys_eq!(ctx.accounts.user.owner, ctx.accounts.owner.key(), VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.user.owner,
+            ctx.accounts.owner.key(),
+            VaultError::NotOwner
+        );
         let user = &mut ctx.accounts.user;
         user.reserved = accounting::release(user.reserved, amount)?;
         Ok(())
@@ -172,10 +192,15 @@ pub mod vault {
         require!(amount > 0, VaultError::ZeroAmount);
         let (expected, _) = Pubkey::find_program_address(&[b"protocol"], &views::MARKET_ID);
         require_keys_eq!(ctx.accounts.authority.key(), expected, VaultError::NotOwner);
-        require_keys_eq!(ctx.accounts.user.owner, ctx.accounts.owner.key(), VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.user.owner,
+            ctx.accounts.owner.key(),
+            VaultError::NotOwner
+        );
         let user = &mut ctx.accounts.user;
         let locked = accounting::locked(user.reserved, user.trade_pending)?;
-        user.trade_pending = accounting::lock_add(user.available, locked, user.trade_pending, amount)?;
+        user.trade_pending =
+            accounting::lock_add(user.available, locked, user.trade_pending, amount)?;
         Ok(())
     }
 
@@ -185,7 +210,11 @@ pub mod vault {
         require!(amount > 0, VaultError::ZeroAmount);
         let (expected, _) = Pubkey::find_program_address(&[b"protocol"], &views::MARKET_ID);
         require_keys_eq!(ctx.accounts.authority.key(), expected, VaultError::NotOwner);
-        require_keys_eq!(ctx.accounts.user.owner, ctx.accounts.owner.key(), VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.user.owner,
+            ctx.accounts.owner.key(),
+            VaultError::NotOwner
+        );
         let user = &mut ctx.accounts.user;
         user.trade_pending = accounting::release(user.trade_pending, amount)?;
         Ok(())
@@ -196,7 +225,11 @@ pub mod vault {
     /// `release_committee_bond` (reset path) then lock fresh — no third-party sniping.
     pub fn lock_committee_bond(ctx: Context<LockBond>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
-        require_keys_eq!(ctx.accounts.owner.key(), ctx.accounts.user.owner, VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.owner.key(),
+            ctx.accounts.user.owner,
+            VaultError::NotOwner
+        );
         let rec = &ctx.accounts.resolution;
         let who = ctx.accounts.owner.key();
         let now = Clock::get()?.unix_timestamp;
@@ -216,14 +249,18 @@ pub mod vault {
         // Borsh layout: creator @ 16; `committee_bond` is the trailing u64 @ 540 (serialized len 548).
         // Account alloc may be Market::SIZE (600) with zero padding — do not read the last bytes.
         const COMMITTEE_BOND_OFF: usize = 540;
-        require!(market_data.len() >= COMMITTEE_BOND_OFF + 8, VaultError::BadSettle);
+        require!(
+            market_data.len() >= COMMITTEE_BOND_OFF + 8,
+            VaultError::BadSettle
+        );
         let min_bond = u64::from_le_bytes(
             market_data[COMMITTEE_BOND_OFF..COMMITTEE_BOND_OFF + 8]
                 .try_into()
                 .unwrap(),
         );
         drop(market_data);
-        let reported = rec.authorized_reporter != Pubkey::default() && who == rec.authorized_reporter;
+        let reported =
+            rec.authorized_reporter != Pubkey::default() && who == rec.authorized_reporter;
         // Creator cannot occupy the only bond unless they can also propose.
         require!(member || reported, VaultError::NotOwner);
         let reset = rec.extensions > 0 && rec.proposer == Pubkey::default();
@@ -281,11 +318,15 @@ pub mod vault {
     /// Return this market's bond after VOID / committee finalize (not slashed).
     /// Not allowed during ExtendOnce Open — bond must stay locked so admin slash still has teeth.
     pub fn release_committee_bond(ctx: Context<ReleaseBond>) -> Result<()> {
-        require_keys_eq!(ctx.accounts.owner.key(), ctx.accounts.user.owner, VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.owner.key(),
+            ctx.accounts.user.owner,
+            VaultError::NotOwner
+        );
         let slash = ctx.accounts.resolution.slash_due;
         let phase = ctx.accounts.resolution.phase;
-        let ok = !slash
-            && (phase == PHASE_VOIDED || phase == PHASE_FAILED || phase == PHASE_FINALIZED);
+        let ok =
+            !slash && (phase == PHASE_VOIDED || phase == PHASE_FAILED || phase == PHASE_FINALIZED);
         require!(ok, VaultError::NotFinalized);
         let bond = &mut ctx.accounts.bond;
         require!(!bond.slashed && bond.amount > 0, VaultError::ZeroAmount);
@@ -302,7 +343,11 @@ pub mod vault {
     /// `release_challenge_bond` then a fresh lock.
     pub fn lock_challenge_bond(ctx: Context<LockChallengeBond>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
-        require_keys_eq!(ctx.accounts.owner.key(), ctx.accounts.user.owner, VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.owner.key(),
+            ctx.accounts.user.owner,
+            VaultError::NotOwner
+        );
         let rec = &ctx.accounts.resolution;
         let who = ctx.accounts.owner.key();
         let now = Clock::get()?.unix_timestamp;
@@ -327,7 +372,10 @@ pub mod vault {
         require!(ctx.accounts.bond.amount == 0, VaultError::BondLocked);
         let market_data = ctx.accounts.market.try_borrow_data()?;
         const COMMITTEE_BOND_OFF: usize = 540;
-        require!(market_data.len() >= COMMITTEE_BOND_OFF + 8, VaultError::BadSettle);
+        require!(
+            market_data.len() >= COMMITTEE_BOND_OFF + 8,
+            VaultError::BadSettle
+        );
         let min_bond = u64::from_le_bytes(
             market_data[COMMITTEE_BOND_OFF..COMMITTEE_BOND_OFF + 8]
                 .try_into()
@@ -359,7 +407,10 @@ pub mod vault {
         );
         let rec = &ctx.accounts.resolution;
         require!(rec.phase == PHASE_FINALIZED, VaultError::NotFinalized);
-        require!(rec.challenger != Pubkey::default(), VaultError::NotFinalized);
+        require!(
+            rec.challenger != Pubkey::default(),
+            VaultError::NotFinalized
+        );
         // Proposal won (final == proposed) ⇒ challenger loses bond.
         require!(
             outcome_eq(&rec.final_outcome, &rec.proposed),
@@ -383,8 +434,10 @@ pub mod vault {
         let who = ctx.accounts.authority.key();
         let holder = ctx.accounts.bond.holder;
         require_keys_eq!(ctx.accounts.user.owner, holder, VaultError::NotOwner);
-        let challenge_won = phase == PHASE_FINALIZED && outcome_eq(&rec.final_outcome, &rec.challenged);
-        let reset = phase == PHASE_OPEN && rec.challenger == Pubkey::default() && rec.extensions > 0;
+        let challenge_won =
+            phase == PHASE_FINALIZED && outcome_eq(&rec.final_outcome, &rec.challenged);
+        let reset =
+            phase == PHASE_OPEN && rec.challenger == Pubkey::default() && rec.extensions > 0;
         let abandon = phase == PHASE_PROPOSED && rec.challenger == Pubkey::default();
         // Quiet finalize / never challenged: unlock. Abandon also allows peer kick.
         let unused_final = phase == PHASE_FINALIZED
@@ -434,7 +487,10 @@ pub mod vault {
     /// may authorize the fill; this instruction still never treats a Session as vault authority.
     pub fn credit_trade(ctx: Context<CreditTrade>, cost: u64, fee: u64) -> Result<()> {
         require_market_pda(&ctx.accounts.market.to_account_info())?;
-        require!(ctx.accounts.board.market == ctx.accounts.market.key(), VaultError::WrongBoard);
+        require!(
+            ctx.accounts.board.market == ctx.accounts.market.key(),
+            VaultError::WrongBoard
+        );
         settle::credit_trade_inner(&mut ctx.accounts.board, &mut ctx.accounts.user, cost, fee)
     }
 
@@ -442,7 +498,10 @@ pub mod vault {
     /// Market PDA signs. Prevents withdraw-during-ER-fill double-spend.
     pub fn credit_er_trade(ctx: Context<CreditTrade>, cost: u64, fee: u64) -> Result<()> {
         require_market_pda(&ctx.accounts.market.to_account_info())?;
-        require!(ctx.accounts.board.market == ctx.accounts.market.key(), VaultError::WrongBoard);
+        require!(
+            ctx.accounts.board.market == ctx.accounts.market.key(),
+            VaultError::WrongBoard
+        );
         settle::credit_er_trade_inner(&mut ctx.accounts.board, &mut ctx.accounts.user, cost, fee)
     }
 
@@ -450,7 +509,10 @@ pub mod vault {
     /// `basis_cut` = min(position.cost_paid, proceeds) so VOID ρ tracks remaining basis.
     pub fn refund_trade(ctx: Context<CreditTrade>, cost: u64, basis_cut: u64) -> Result<()> {
         require_market_pda(&ctx.accounts.market.to_account_info())?;
-        require!(ctx.accounts.board.market == ctx.accounts.market.key(), VaultError::WrongBoard);
+        require!(
+            ctx.accounts.board.market == ctx.accounts.market.key(),
+            VaultError::WrongBoard
+        );
         settle::refund_trade_inner(
             &mut ctx.accounts.board,
             &mut ctx.accounts.user,
@@ -464,7 +526,11 @@ pub mod vault {
     pub fn pay_sync_fee(ctx: Context<PaySyncFee>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
         let market = require_market_pda(&ctx.accounts.market.to_account_info())?;
-        require_keys_eq!(ctx.accounts.user.owner, ctx.accounts.owner.key(), VaultError::NotOwner);
+        require_keys_eq!(
+            ctx.accounts.user.owner,
+            ctx.accounts.owner.key(),
+            VaultError::NotOwner
+        );
         require_keys_eq!(
             ctx.accounts.platform_user.owner,
             ctx.accounts.platform.key(),
@@ -502,13 +568,20 @@ pub mod vault {
     /// Requires Board revenue/fees to match Market (all ER seats synced).
     /// `risk_book` is required (open an empty book before settle if unused).
     pub fn begin_settle(ctx: Context<BeginSettle>) -> Result<()> {
-        let pool = ctx.accounts.pool.as_mut().map(|a| &mut **a);
-        let tap = ctx.accounts.tap.as_mut().map(|a| &mut **a);
+        let pool = ctx.accounts.pool.as_deref_mut();
+        let tap = ctx.accounts.tap.as_deref_mut();
         let grid_data = ctx.accounts.grid.try_borrow_data()?;
         let (grid_market, _, grid_start) = settle::parse_grid_meta(&grid_data)?;
-        require!(grid_market == ctx.accounts.market.key(), VaultError::WrongBoard);
+        require!(
+            grid_market == ctx.accounts.market.key(),
+            VaultError::WrongBoard
+        );
         // Real shard PDA only — rejects writable `gdump` (same owner, forged exposure).
-        settle::require_grid_pda(ctx.accounts.grid.key, &ctx.accounts.market.key(), grid_start)?;
+        settle::require_grid_pda(
+            ctx.accounts.grid.key,
+            &ctx.accounts.market.key(),
+            grid_start,
+        )?;
         settle::compute_begin(
             &mut ctx.accounts.board,
             &ctx.accounts.market,
@@ -542,13 +615,20 @@ pub mod vault {
             tap.allocated = 0;
             tap.bump = ctx.bumps.tap;
         }
-        require_keys_eq!(tap.market, ctx.accounts.market.key(), VaultError::WrongBoard);
+        require_keys_eq!(
+            tap.market,
+            ctx.accounts.market.key(),
+            VaultError::WrongBoard
+        );
         Ok(())
     }
 
     pub fn set_tap(ctx: Context<SetTap>, cap: u64) -> Result<()> {
         let m = &ctx.accounts.market;
-        require!(ctx.accounts.authority.key() == m.platform, VaultError::NotOwner);
+        require!(
+            ctx.accounts.authority.key() == m.platform,
+            VaultError::NotOwner
+        );
         let max = protocol_tap_cap(&ctx.accounts.protocol.to_account_info())?;
         require!(cap <= max, VaultError::TapCap);
         let tap = &mut ctx.accounts.tap;
@@ -560,7 +640,10 @@ pub mod vault {
 
     pub fn claim_fees(ctx: Context<ClaimFees>) -> Result<()> {
         let m = &ctx.accounts.market;
-        require!(ctx.accounts.authority.key() == m.platform, VaultError::NotOwner);
+        require!(
+            ctx.accounts.authority.key() == m.platform,
+            VaultError::NotOwner
+        );
         settle::claim_fees_inner(&mut ctx.accounts.board, &mut ctx.accounts.user)?;
         Ok(())
     }
@@ -591,8 +674,15 @@ pub mod vault {
         );
         let grid_data = ctx.accounts.grid.try_borrow_data()?;
         let (grid_market, _, grid_start) = settle::parse_grid_meta(&grid_data)?;
-        require!(grid_market == ctx.accounts.board.market, VaultError::WrongBoard);
-        settle::require_grid_pda(ctx.accounts.grid.key, &ctx.accounts.board.market, grid_start)?;
+        require!(
+            grid_market == ctx.accounts.board.market,
+            VaultError::WrongBoard
+        );
+        settle::require_grid_pda(
+            ctx.accounts.grid.key,
+            &ctx.accounts.board.market,
+            grid_start,
+        )?;
         let cell = ctx.accounts.board.cell as usize;
         let face = settle::mask_face(
             ctx.accounts.position.q,
@@ -629,8 +719,15 @@ pub mod vault {
         );
         let grid_data = ctx.accounts.grid.try_borrow_data()?;
         let (grid_market, _, grid_start) = settle::parse_grid_meta(&grid_data)?;
-        require!(grid_market == ctx.accounts.board.market, VaultError::WrongBoard);
-        settle::require_grid_pda(ctx.accounts.grid.key, &ctx.accounts.board.market, grid_start)?;
+        require!(
+            grid_market == ctx.accounts.board.market,
+            VaultError::WrongBoard
+        );
+        settle::require_grid_pda(
+            ctx.accounts.grid.key,
+            &ctx.accounts.board.market,
+            grid_start,
+        )?;
         // `record` is this market's resolution PDA (constrained below) — k_max matches settle.
         let face = settle::skellam_face(
             ctx.accounts.position.q,
@@ -767,7 +864,8 @@ fn require_market_pda(market: &AccountInfo) -> Result<views::Market> {
     require!(market.owner == &views::MARKET_ID, VaultError::WrongBoard);
     let data = market.try_borrow_data()?;
     let mut cur: &[u8] = &data;
-    let decoded = views::Market::try_deserialize(&mut cur).map_err(|_| error!(VaultError::WrongBoard))?;
+    let decoded =
+        views::Market::try_deserialize(&mut cur).map_err(|_| error!(VaultError::WrongBoard))?;
     let (expected, bump) =
         Pubkey::find_program_address(&[b"market", decoded.id_hash.as_ref()], &views::MARKET_ID);
     require_keys_eq!(market.key(), expected, VaultError::WrongBoard);
@@ -983,8 +1081,6 @@ pub struct ReleaseReserve<'info> {
     pub user: Account<'info, UserVault>,
 }
 
-
-
 #[derive(Accounts)]
 pub struct LockBond<'info> {
     #[account(mut)]
@@ -1145,7 +1241,10 @@ const PROTOCOL_TAP_CAP_OFF: usize = 8 + 32 + 2 + 1 + 8 + 8 + 8;
 
 fn protocol_tap_cap(protocol: &AccountInfo) -> Result<u64> {
     let data = protocol.try_borrow_data()?;
-    require!(data.len() >= PROTOCOL_TAP_CAP_OFF + 8, VaultError::BadSettle);
+    require!(
+        data.len() >= PROTOCOL_TAP_CAP_OFF + 8,
+        VaultError::BadSettle
+    );
     Ok(u64::from_le_bytes(
         data[PROTOCOL_TAP_CAP_OFF..PROTOCOL_TAP_CAP_OFF + 8]
             .try_into()
@@ -1154,11 +1253,7 @@ fn protocol_tap_cap(protocol: &AccountInfo) -> Result<u64> {
 }
 
 fn outcome_eq(a: &views::Outcome, b: &views::Outcome) -> bool {
-    a.family == b.family
-        && a.kind == b.kind
-        && a.a == b.a
-        && a.b == b.b
-        && a.shares == b.shares
+    a.family == b.family && a.kind == b.kind && a.a == b.a && a.b == b.b && a.shares == b.shares
 }
 
 #[derive(Accounts)]

@@ -27,3 +27,9 @@ ephemeral-rollups-sdk = { version = "0.17.3", features = ["anchor-compat"] }
 session-keys = { version = "3.1.1", features = ["no-entrypoint"] }
 math = { path = "../../crates/math" }
 vault = { path = "../vault", default-features = false, features = ["cpi"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(feature, values("anchor-debug", "no-idl", "no-log-ix-name", "custom-heap", "custom-panic"))',
+    'cfg(target_os, values("solana"))',
+] }

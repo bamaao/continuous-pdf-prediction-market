@@ -13,6 +13,7 @@ math = { path = "../math" }
 resolution = { path = "../../programs/resolution", default-features = false, features = ["no-entrypoint"] }
 risk = { path = "../../programs/risk", default-features = false, features = ["no-entrypoint"] }
 solana-sdk = "2.2"
+solana-system-interface = "1"
 spl-associated-token-account = "6"
 spl-token = "7"
 vault = { path = "../../programs/vault", default-features = false, features = ["no-entrypoint"] }

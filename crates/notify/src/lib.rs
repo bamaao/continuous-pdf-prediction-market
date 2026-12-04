@@ -1,4 +1,6 @@
-//! Keeper heartbeat and in-app inbox log. Records are `{ts,kind,market}` only (FR-UI-21).
+//! Keeper heartbeat and in-app inbox log.
+//! A heartbeat is `slot`, `ts`, `last`, `market`, and `ok`.
+//! An inbox event is `{ts, kind, market}` only (FR-UI-21).
 
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};

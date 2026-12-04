@@ -250,9 +250,15 @@ mod tests {
         let mut c = base();
         c.phase = Phase::Proposed;
         c.now = 140;
-        assert_eq!(apply(&c, Event::FinalizeQuiet), Err("challenge window still open"));
+        assert_eq!(
+            apply(&c, Event::FinalizeQuiet),
+            Err("challenge window still open")
+        );
         c.now = 150;
-        assert_eq!(apply(&c, Event::FinalizeQuiet), Ok(Effect::FinalizeProposal));
+        assert_eq!(
+            apply(&c, Event::FinalizeQuiet),
+            Ok(Effect::FinalizeProposal)
+        );
     }
 
     #[test]
@@ -263,7 +269,10 @@ mod tests {
         assert_eq!(apply(&c, Event::Challenge), Ok(Effect::BecomeVoting));
         c.phase = Phase::Voting;
         c.votes_proposal = 2;
-        assert_eq!(apply(&c, Event::VotePassProposal), Ok(Effect::FinalizeProposal));
+        assert_eq!(
+            apply(&c, Event::VotePassProposal),
+            Ok(Effect::FinalizeProposal)
+        );
     }
 
     #[test]
@@ -289,7 +298,10 @@ mod tests {
     fn missed_report_waits_for_admin() {
         let mut c = base();
         c.now = 150;
-        assert_eq!(apply(&c, Event::ReportTimeout), Err("report window still open"));
+        assert_eq!(
+            apply(&c, Event::ReportTimeout),
+            Err("report window still open")
+        );
         c.now = 200;
         assert_eq!(apply(&c, Event::ReportTimeout), Err("awaiting admin"));
         assert_eq!(apply(&c, Event::Submit), Err("report window closed"));

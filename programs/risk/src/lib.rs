@@ -10,9 +10,7 @@ pub const VAULT_AUTH_SEED: &[u8] = b"vault_auth";
 
 pub mod matching;
 
-use matching::{
-    layer_attachment, premium_due, take_from_head, QuoteView, POOL_LAYER, MAX_QUOTES,
-};
+use matching::{layer_attachment, premium_due, take_from_head, QuoteView, MAX_QUOTES, POOL_LAYER};
 
 declare_id!("Rsk1111111111111111111111111111111111111111");
 
@@ -59,12 +57,12 @@ pub mod risk {
         require!(layer_id == POOL_LAYER, RiskError::BadLayer);
         require!(capacity >= book.d_unit && premium > 0, RiskError::BadSize);
         require!(profit_share_bps <= 10_000, RiskError::BadSize);
+        require!(market.status == Status::Trading as u8, RiskError::Locked);
+        let now = Clock::get()?.unix_timestamp;
         require!(
-            market.status == Status::Trading as u8,
+            now < market.close_ts && now < market.risk_lock_ts,
             RiskError::Locked
         );
-        let now = Clock::get()?.unix_timestamp;
-        require!(now < market.close_ts && now < market.risk_lock_ts, RiskError::Locked);
         let attach = layer_attachment(book.d_unit, layer_id).ok_or(RiskError::BadLayer)?;
 
         let mut layer = ctx
@@ -81,7 +79,10 @@ pub mod risk {
             layer.quote_count = 0;
             layer.bump = ctx.bumps.layer;
         }
-        require!(layer.attachment == 0 && layer.layer_id == POOL_LAYER, RiskError::BadLayer);
+        require!(
+            layer.attachment == 0 && layer.layer_id == POOL_LAYER,
+            RiskError::BadLayer
+        );
         // Cancelled quotes free their slot; otherwise 64 quote-and-cancel wallets could wall the pool.
         let idx = free_slot(&layer)?;
 
@@ -148,14 +149,17 @@ pub mod risk {
             quote.market == market.key() && quote.layer_id == layer.layer_id,
             RiskError::WrongBook
         );
-        require!(seat.market == market.key() && seat.owner == quote.lp, RiskError::WrongBook);
-        require!(!quote.cancelled, RiskError::Cancelled);
         require!(
-            market.status == Status::Trading as u8,
+            seat.market == market.key() && seat.owner == quote.lp,
+            RiskError::WrongBook
+        );
+        require!(!quote.cancelled, RiskError::Cancelled);
+        require!(market.status == Status::Trading as u8, RiskError::Locked);
+        let now = Clock::get()?.unix_timestamp;
+        require!(
+            now < market.close_ts && now < market.risk_lock_ts,
             RiskError::Locked
         );
-        let now = Clock::get()?.unix_timestamp;
-        require!(now < market.close_ts && now < market.risk_lock_ts, RiskError::Locked);
         let idx = quote_index(&layer, qk)?;
         try_fill(book, &mut layer, quote, seat, idx, qk)?;
         Ok(())
@@ -163,17 +167,24 @@ pub mod risk {
 
     pub fn cancel_unfilled(ctx: Context<CancelUnfilled>) -> Result<()> {
         let market = &ctx.accounts.market;
-        require!(
-            market.status == Status::Trading as u8,
-            RiskError::Locked
-        );
+        require!(market.status == Status::Trading as u8, RiskError::Locked);
         let now = Clock::get()?.unix_timestamp;
         // Same gate as quote/fill — no cancel after risk lock / close (blocks settle-time rank dodge).
-        require!(now < market.close_ts && now < market.risk_lock_ts, RiskError::Locked);
+        require!(
+            now < market.close_ts && now < market.risk_lock_ts,
+            RiskError::Locked
+        );
         let qk = ctx.accounts.quote.key();
-        require_keys_eq!(ctx.accounts.quote.market, market.key(), RiskError::WrongBook);
+        require_keys_eq!(
+            ctx.accounts.quote.market,
+            market.key(),
+            RiskError::WrongBook
+        );
         let mut layer = ctx.accounts.layer.load_mut()?;
-        require!(ctx.accounts.quote.lp == ctx.accounts.lp.key(), RiskError::NotOwner);
+        require!(
+            ctx.accounts.quote.lp == ctx.accounts.lp.key(),
+            RiskError::NotOwner
+        );
         require!(!ctx.accounts.quote.cancelled, RiskError::Cancelled);
         require!(ctx.accounts.quote.capacity > 0, RiskError::BadSize);
         let idx = quote_index(&layer, qk)?;
@@ -215,12 +226,18 @@ fn unwind_quote(
     let filled = quote.filled;
     let owed = quote.premium_owed;
     let capacity = quote.capacity;
-    book.c_r = book.c_r.checked_sub(filled).ok_or(error!(RiskError::Overflow))?;
+    book.c_r = book
+        .c_r
+        .checked_sub(filled)
+        .ok_or(error!(RiskError::Overflow))?;
     book.premium_payable = book
         .premium_payable
         .checked_sub(owed)
         .ok_or(error!(RiskError::Overflow))?;
-    layer.filled = layer.filled.checked_sub(filled).ok_or(error!(RiskError::Overflow))?;
+    layer.filled = layer
+        .filled
+        .checked_sub(filled)
+        .ok_or(error!(RiskError::Overflow))?;
     layer.quote_filled[idx] = 0;
     layer.quote_live[idx] = 0;
     seat.filled_d = seat
@@ -309,21 +326,6 @@ fn touch_head(book: &mut RiskBook, quote_key: Pubkey, unit: u128, ts: i64, premi
         book.head_premium = premium_owed;
     } else if book.head_quote == quote_key {
         book.head_premium = premium_owed;
-    }
-}
-
-trait LMaxUsdc {
-    fn l_max_usdc(&self) -> u64;
-}
-
-impl LMaxUsdc for Market {
-    fn l_max_usdc(&self) -> u64 {
-        let raw = self.l_max;
-        if raw <= 0 {
-            0
-        } else {
-            (raw as u128 >> 64) as u64
-        }
     }
 }
 
@@ -585,6 +587,7 @@ mod tests {
     use super::matching::*;
 
     #[test]
+    #[allow(clippy::assertions_on_constants)]
     fn standing_quotes_cap_fits_one_create() {
         assert_eq!(MAX_QUOTES, 64);
         assert_eq!(core::mem::align_of::<super::Layer>(), 8);

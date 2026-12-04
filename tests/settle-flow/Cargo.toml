@@ -15,6 +15,7 @@ math = { path = "../../crates/math" }
 resolution = { path = "../../programs/resolution", default-features = false, features = ["no-entrypoint"] }
 solana-program-test = "2.2"
 solana-sdk = "2.2"
+solana-system-interface = { version = "1.0", features = ["bincode"] }
 session-keys = { version = "3.1.1" }
 spl-associated-token-account = "6"
 spl-token = "7"

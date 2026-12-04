@@ -1,7 +1,8 @@
 use crate::domain::{
-    decode_tags, encode_tags, i18n_from_json, i18n_to_json, CatalogTag, CatalogTagRepository, Comment, CommentRepository,
-    DomainError, Fill, FillJournalRepository, Listing, ListingApplication, ListingApplicationRepository,
-    ListingRepository, ReviewLog, DEFAULT_CATALOG_TAGS,
+    decode_tags, encode_tags, i18n_from_json, i18n_to_json, CatalogTag, CatalogTagRepository,
+    Comment, CommentRepository, DomainError, Fill, FillJournalRepository, Listing,
+    ListingApplication, ListingApplicationRepository, ListingRepository, ReviewLog,
+    DEFAULT_CATALOG_TAGS,
 };
 use crate::store::{ApplicationRow, CommentRow, FillMeta, ListingMeta, MemoryStore, ReviewLogRow};
 use anyhow::Result;
@@ -20,7 +21,10 @@ pub struct CatalogTagRepositoryImpl;
 #[derive(Clone, Copy, Default)]
 pub struct ListingApplicationRepositoryImpl;
 
-async fn upsert_catalog_tags(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, tags: &[String]) -> Result<(), DomainError> {
+async fn upsert_catalog_tags(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tags: &[String],
+) -> Result<(), DomainError> {
     for name in tags {
         sqlx::query("INSERT INTO catalog_tag (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET updated_at = now()")
             .bind(name)
@@ -34,7 +38,11 @@ async fn upsert_catalog_tags(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, tag
 impl ListingRepository for ListingRepositoryImpl {
     type Context<'c> = sqlx::Transaction<'c, sqlx::Postgres>;
 
-    async fn save(&self, ctx: &mut Self::Context<'_>, listing: &Listing) -> Result<(), DomainError> {
+    async fn save(
+        &self,
+        ctx: &mut Self::Context<'_>,
+        listing: &Listing,
+    ) -> Result<(), DomainError> {
         let i18n_json = i18n_to_json(&listing.i18n);
         sqlx::query(
             r#"
@@ -72,7 +80,11 @@ impl ListingRepository for ListingRepositoryImpl {
         Ok(())
     }
 
-    async fn get(&self, ctx: &mut Self::Context<'_>, market: &str) -> Result<Option<Listing>, DomainError> {
+    async fn get(
+        &self,
+        ctx: &mut Self::Context<'_>,
+        market: &str,
+    ) -> Result<Option<Listing>, DomainError> {
         let row = sqlx::query(
             "SELECT market, title, category, tags, topic, tag, description, event, source_locale, i18n_json, image_id FROM listing WHERE market = $1",
         )
@@ -123,7 +135,11 @@ impl CatalogTagRepository for CatalogTagRepositoryImpl {
 impl CommentRepository for CommentRepositoryImpl {
     type Context<'c> = sqlx::Transaction<'c, sqlx::Postgres>;
 
-    async fn save(&self, ctx: &mut Self::Context<'_>, comment: &Comment) -> Result<Comment, DomainError> {
+    async fn save(
+        &self,
+        ctx: &mut Self::Context<'_>,
+        comment: &Comment,
+    ) -> Result<Comment, DomainError> {
         let row: (i64, i64) = sqlx::query_as(
             r#"
             INSERT INTO market_comment (market, author, body)
@@ -184,7 +200,11 @@ impl CommentRepository for CommentRepositoryImpl {
 impl ListingApplicationRepository for ListingApplicationRepositoryImpl {
     type Context<'c> = sqlx::Transaction<'c, sqlx::Postgres>;
 
-    async fn save(&self, ctx: &mut Self::Context<'_>, row: &ListingApplication) -> Result<ListingApplication, DomainError> {
+    async fn save(
+        &self,
+        ctx: &mut Self::Context<'_>,
+        row: &ListingApplication,
+    ) -> Result<ListingApplication, DomainError> {
         let tags = encode_tags(&row.tags);
         let regions = encode_tags(&row.blocked_regions);
         let i18n_json = i18n_to_json(&row.i18n);
@@ -261,7 +281,11 @@ impl ListingApplicationRepository for ListingApplicationRepositoryImpl {
         Ok(out)
     }
 
-    async fn save_log(&self, ctx: &mut Self::Context<'_>, log: &ReviewLog) -> Result<ReviewLog, DomainError> {
+    async fn save_log(
+        &self,
+        ctx: &mut Self::Context<'_>,
+        log: &ReviewLog,
+    ) -> Result<ReviewLog, DomainError> {
         let saved: (i64, i64) = sqlx::query_as(
             r#"
             INSERT INTO review_log (application_id, reviewer, action, reason)
@@ -394,15 +418,21 @@ pub async fn migrate_journals(pool: &PgPool) -> Result<()> {
     )
     .execute(pool)
     .await?;
-    sqlx::query("ALTER TABLE listing ADD COLUMN IF NOT EXISTS blocked_regions TEXT NOT NULL DEFAULT ''")
-        .execute(pool)
-        .await?;
-    sqlx::query("ALTER TABLE listing ADD COLUMN IF NOT EXISTS source_locale TEXT NOT NULL DEFAULT 'en'")
-        .execute(pool)
-        .await?;
-    sqlx::query("ALTER TABLE listing ADD COLUMN IF NOT EXISTS i18n_json TEXT NOT NULL DEFAULT '{}'")
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "ALTER TABLE listing ADD COLUMN IF NOT EXISTS blocked_regions TEXT NOT NULL DEFAULT ''",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "ALTER TABLE listing ADD COLUMN IF NOT EXISTS source_locale TEXT NOT NULL DEFAULT 'en'",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "ALTER TABLE listing ADD COLUMN IF NOT EXISTS i18n_json TEXT NOT NULL DEFAULT '{}'",
+    )
+    .execute(pool)
+    .await?;
     sqlx::query("ALTER TABLE listing ADD COLUMN IF NOT EXISTS image_id TEXT NOT NULL DEFAULT ''")
         .execute(pool)
         .await?;
@@ -436,9 +466,11 @@ pub async fn migrate_journals(pool: &PgPool) -> Result<()> {
     sqlx::query("ALTER TABLE listing_application ADD COLUMN IF NOT EXISTS compose_json TEXT NOT NULL DEFAULT '{}'")
         .execute(pool)
         .await?;
-    sqlx::query("ALTER TABLE listing_application ADD COLUMN IF NOT EXISTS market TEXT NOT NULL DEFAULT ''")
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "ALTER TABLE listing_application ADD COLUMN IF NOT EXISTS market TEXT NOT NULL DEFAULT ''",
+    )
+    .execute(pool)
+    .await?;
     sqlx::query("ALTER TABLE listing_application ADD COLUMN IF NOT EXISTS source_locale TEXT NOT NULL DEFAULT 'en'")
         .execute(pool)
         .await?;
@@ -497,9 +529,11 @@ pub async fn load_journals(pool: &PgPool, mem: &MemoryStore) -> Result<()> {
             },
         );
     }
-    let catalog: Vec<(String,)> = sqlx::query_as("SELECT name FROM catalog_tag").fetch_all(pool).await?;
+    let catalog: Vec<(String,)> = sqlx::query_as("SELECT name FROM catalog_tag")
+        .fetch_all(pool)
+        .await?;
     let _ = mem.ensure_catalog_tags(catalog.into_iter().map(|(n,)| n));
-    let fills: Vec<(
+    type FillRow = (
         String,
         String,
         String,
@@ -508,7 +542,8 @@ pub async fn load_journals(pool: &PgPool, mem: &MemoryStore) -> Result<()> {
         Option<i16>,
         Option<i64>,
         Option<i64>,
-    )> = sqlx::query_as(
+    );
+    let fills: Vec<FillRow> = sqlx::query_as(
         "SELECT owner, market, set_hash, kind, mask, skellam_kind, a, b FROM fill_journal",
     )
     .fetch_all(pool)
@@ -617,7 +652,9 @@ pub async fn seed_journals_from_memory(pool: &PgPool, mem: &MemoryStore) -> Resu
             continue;
         };
         let mut tx = pool.begin().await?;
-        tags.save(&mut tx, &tag).await.map_err(|_| anyhow::anyhow!("tag seed"))?;
+        tags.save(&mut tx, &tag)
+            .await
+            .map_err(|_| anyhow::anyhow!("tag seed"))?;
         tx.commit().await?;
     }
     for (market, meta) in mem.listings() {
@@ -636,7 +673,10 @@ pub async fn seed_journals_from_memory(pool: &PgPool, mem: &MemoryStore) -> Resu
             continue;
         };
         let mut tx = pool.begin().await?;
-        listings.save(&mut tx, &row).await.map_err(|_| anyhow::anyhow!("listing seed"))?;
+        listings
+            .save(&mut tx, &row)
+            .await
+            .map_err(|_| anyhow::anyhow!("listing seed"))?;
         tx.commit().await?;
     }
     for meta in mem.fills() {
@@ -653,7 +693,10 @@ pub async fn seed_journals_from_memory(pool: &PgPool, mem: &MemoryStore) -> Resu
             continue;
         }
         let mut tx = pool.begin().await?;
-        fills.save(&mut tx, &row).await.map_err(|_| anyhow::anyhow!("fill seed"))?;
+        fills
+            .save(&mut tx, &row)
+            .await
+            .map_err(|_| anyhow::anyhow!("fill seed"))?;
         tx.commit().await?;
     }
     Ok(())

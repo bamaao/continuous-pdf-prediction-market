@@ -168,6 +168,8 @@ pub struct CommitteeSnap {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ProtocolSnap {
     pub platform: String,
+    #[serde(default)]
+    pub keeper: String,
     pub fee_bps: u16,
     pub fee_timing: u8,
     pub report_window_secs: i64,
@@ -359,11 +361,22 @@ impl MemoryStore {
     }
 
     pub fn get(&self, market: &str) -> Option<MarketProj> {
-        self.inner.read().expect("store").markets.get(market).cloned()
+        self.inner
+            .read()
+            .expect("store")
+            .markets
+            .get(market)
+            .cloned()
     }
 
     pub fn market_ids(&self) -> Vec<String> {
-        self.inner.read().expect("store").markets.keys().cloned().collect()
+        self.inner
+            .read()
+            .expect("store")
+            .markets
+            .keys()
+            .cloned()
+            .collect()
     }
 
     pub fn persist_listings(&self, path: impl Into<PathBuf>) {
@@ -420,7 +433,11 @@ impl MemoryStore {
 
     pub fn add_catalog_tag(&self, raw: &str) -> Result<String, DomainError> {
         let tag = CatalogTag::new(raw)?;
-        self.inner.write().expect("store").catalog_tags.insert(tag.name.clone());
+        self.inner
+            .write()
+            .expect("store")
+            .catalog_tags
+            .insert(tag.name.clone());
         Ok(tag.name)
     }
 
@@ -447,7 +464,11 @@ impl MemoryStore {
             .expect("store")
             .listings
             .values()
-            .filter(|l| l.resolved_tags().iter().any(|t| t.eq_ignore_ascii_case(needle)))
+            .filter(|l| {
+                l.resolved_tags()
+                    .iter()
+                    .any(|t| t.eq_ignore_ascii_case(needle))
+            })
             .count() as u64
     }
 
@@ -461,7 +482,11 @@ impl MemoryStore {
                 used: g
                     .listings
                     .values()
-                    .filter(|l| l.resolved_tags().iter().any(|t| t.eq_ignore_ascii_case(name)))
+                    .filter(|l| {
+                        l.resolved_tags()
+                            .iter()
+                            .any(|t| t.eq_ignore_ascii_case(name))
+                    })
                     .count() as u64,
             })
             .collect();
@@ -470,7 +495,12 @@ impl MemoryStore {
     }
 
     pub fn listing_of(&self, market: &str) -> Option<ListingMeta> {
-        self.inner.read().expect("store").listings.get(market).cloned()
+        self.inner
+            .read()
+            .expect("store")
+            .listings
+            .get(market)
+            .cloned()
     }
 
     pub fn listings(&self) -> Vec<(String, ListingMeta)> {
@@ -484,7 +514,13 @@ impl MemoryStore {
     }
 
     pub fn fills(&self) -> Vec<FillMeta> {
-        self.inner.read().expect("store").fills.values().cloned().collect()
+        self.inner
+            .read()
+            .expect("store")
+            .fills
+            .values()
+            .cloned()
+            .collect()
     }
 
     fn fill_key(owner: &str, market: &str, set_hash: &str) -> String {
@@ -534,10 +570,11 @@ impl MemoryStore {
         let hash = set_hash.trim_start_matches("0x").to_ascii_lowercase();
         let key = Self::fill_key(owner, market, &hash);
         let g = self.inner.read().expect("store");
-        g.fills
-            .get(&key)
-            .cloned()
-            .or_else(|| g.fills.get(&Self::fill_key(owner, market, set_hash)).cloned())
+        g.fills.get(&key).cloned().or_else(|| {
+            g.fills
+                .get(&Self::fill_key(owner, market, set_hash))
+                .cloned()
+        })
     }
 
     /// Alias used by claim / portfolio recovery (FR-UI-41).
@@ -605,18 +642,18 @@ impl MemoryStore {
             .cloned()
     }
 
-    pub fn approved_create_spec(&self, family: u8, topic: &str, tag: &str) -> Option<ApplicationRow> {
+    pub fn approved_create_spec(
+        &self,
+        family: u8,
+        topic: &str,
+        tag: &str,
+    ) -> Option<ApplicationRow> {
         self.inner
             .read()
             .expect("store")
             .applications
             .iter()
-            .find(|r| {
-                r.status == 1
-                    && r.family == family
-                    && r.topic == topic
-                    && r.tag == tag
-            })
+            .find(|r| r.status == 1 && r.family == family && r.topic == topic && r.tag == tag)
             .cloned()
     }
 
@@ -626,9 +663,8 @@ impl MemoryStore {
             .expect("store")
             .applications
             .iter()
-            .filter(|r| r.dup_key == dup_key && (r.status == 0 || r.status == 1))
+            .find(|r| r.dup_key == dup_key && (r.status == 0 || r.status == 1))
             .cloned()
-            .next()
     }
 
     pub fn push_application(&self, mut row: ApplicationRow) -> ApplicationRow {
@@ -653,7 +689,13 @@ impl MemoryStore {
         row
     }
 
-    pub fn list_applications(&self, status: Option<u8>, applicant: Option<&str>, page: u32, limit: u32) -> (u64, Vec<ApplicationRow>) {
+    pub fn list_applications(
+        &self,
+        status: Option<u8>,
+        applicant: Option<&str>,
+        page: u32,
+        limit: u32,
+    ) -> (u64, Vec<ApplicationRow>) {
         let mut rows: Vec<ApplicationRow> = self
             .inner
             .read()
@@ -670,7 +712,7 @@ impl MemoryStore {
         let pages = if total == 0 {
             1
         } else {
-            ((total + u64::from(limit) - 1) / u64::from(limit)) as u32
+            total.div_ceil(u64::from(limit)) as u32
         };
         let page = page.max(1).min(pages);
         let start = (u64::from(page.saturating_sub(1)).saturating_mul(u64::from(limit))) as usize;
@@ -726,7 +768,7 @@ impl MemoryStore {
         let pages = if total == 0 {
             1
         } else {
-            ((total + u64::from(limit) - 1) / u64::from(limit)) as u32
+            total.div_ceil(u64::from(limit)) as u32
         };
         let page = page.max(1).min(pages);
         let start = (u64::from(page.saturating_sub(1)).saturating_mul(u64::from(limit))) as usize;
@@ -735,7 +777,13 @@ impl MemoryStore {
     }
 
     pub fn list(&self) -> Vec<MarketProj> {
-        self.inner.read().expect("store").markets.values().cloned().collect()
+        self.inner
+            .read()
+            .expect("store")
+            .markets
+            .values()
+            .cloned()
+            .collect()
     }
 
     pub fn slot(&self) -> u64 {
@@ -1031,9 +1079,11 @@ pub async fn write_ledger_genesis(pool: &sqlx::PgPool, genesis: &str) -> Result<
 }
 
 pub async fn stored_ledger_genesis(pool: &sqlx::PgPool) -> Result<Option<String>> {
-    Ok(sqlx::query_scalar("SELECT genesis FROM ledger_proj WHERE id = 1")
-        .fetch_optional(pool)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT genesis FROM ledger_proj WHERE id = 1")
+            .fetch_optional(pool)
+            .await?,
+    )
 }
 
 async fn migrate_projections(pool: &sqlx::PgPool) -> Result<()> {
@@ -1266,8 +1316,16 @@ async fn load_projections(pool: &sqlx::PgPool, mem: &MemoryStore) -> Result<()> 
             risk_lock_ts: r.try_get("risk_lock_ts")?,
             report_window_secs: r.try_get("report_window_secs")?,
             report_open_ts: r.try_get("report_open_ts").unwrap_or(0),
-            extra_a: r.try_get::<String, _>("extra_a").ok().and_then(|s| s.parse().ok()).unwrap_or(0),
-            extra_b: r.try_get::<String, _>("extra_b").ok().and_then(|s| s.parse().ok()).unwrap_or(0),
+            extra_a: r
+                .try_get::<String, _>("extra_a")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
+            extra_b: r
+                .try_get::<String, _>("extra_b")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0),
             extra_u2: r.try_get::<i16, _>("extra_u2").unwrap_or(0).clamp(0, 255) as u8,
             delegated: r.try_get::<bool, _>("delegated").unwrap_or(false),
             platform: r.try_get::<String, _>("platform").unwrap_or_default(),
@@ -1322,7 +1380,8 @@ async fn load_projections(pool: &sqlx::PgPool, mem: &MemoryStore) -> Result<()> 
                 filled: r.try_get::<i64, _>("filled").unwrap_or(0) as u64,
                 premium: r.try_get::<i64, _>("premium").unwrap_or(0) as u64,
                 premium_owed: r.try_get::<i64, _>("premium_owed").unwrap_or(0) as u64,
-                profit_share_bps: r.try_get::<i32, _>("profit_share_bps").unwrap_or(0).max(0) as u16,
+                profit_share_bps: r.try_get::<i32, _>("profit_share_bps").unwrap_or(0).max(0)
+                    as u16,
                 cancelled: r.try_get("cancelled").unwrap_or(false),
             })
             .collect(),
@@ -1379,8 +1438,13 @@ async fn load_projections(pool: &sqlx::PgPool, mem: &MemoryStore) -> Result<()> 
                 authorized_reporter: r.try_get("authorized_reporter").unwrap_or_default(),
                 members: json_strings(r.try_get("members").unwrap_or(serde_json::Value::Null)),
                 proposed: json_outcome(r.try_get("proposed").unwrap_or(serde_json::Value::Null)),
-                challenged: json_outcome(r.try_get("challenged").unwrap_or(serde_json::Value::Null)),
-                final_outcome: json_outcome(r.try_get("final_outcome").unwrap_or(serde_json::Value::Null)),
+                challenged: json_outcome(
+                    r.try_get("challenged").unwrap_or(serde_json::Value::Null),
+                ),
+                final_outcome: json_outcome(
+                    r.try_get("final_outcome")
+                        .unwrap_or(serde_json::Value::Null),
+                ),
                 evidence_hash: r.try_get("evidence_hash").unwrap_or_default(),
             })
             .collect(),
@@ -1402,10 +1466,15 @@ async fn load_projections(pool: &sqlx::PgPool, mem: &MemoryStore) -> Result<()> 
 }
 
 fn json_vec(xs: &[i128]) -> Result<serde_json::Value> {
-    Ok(serde_json::to_value(xs.iter().map(|x| x.to_string()).collect::<Vec<_>>())?)
+    Ok(serde_json::to_value(
+        xs.iter().map(|x| x.to_string()).collect::<Vec<_>>(),
+    )?)
 }
 
-async fn upsert_market_tx(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, row: &MarketProj) -> Result<()> {
+async fn upsert_market_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    row: &MarketProj,
+) -> Result<()> {
     sqlx::query(
         r#"
         INSERT INTO market_proj (
@@ -1496,11 +1565,15 @@ async fn upsert_market_tx(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, row: &
 /// One Indexer slot: book + positions + risk + resolution + pool in one transaction.
 pub async fn persist_projections(pool: &sqlx::PgPool, store: &MemoryStore) -> Result<()> {
     let mut tx = pool.begin().await?;
-    sqlx::query("DELETE FROM market_proj").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM market_proj")
+        .execute(&mut *tx)
+        .await?;
     for row in store.list() {
         upsert_market_tx(&mut tx, &row).await?;
     }
-    sqlx::query("DELETE FROM position_proj").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM position_proj")
+        .execute(&mut *tx)
+        .await?;
     for p in store.all_positions() {
         sqlx::query(
             r#"
@@ -1521,7 +1594,9 @@ pub async fn persist_projections(pool: &sqlx::PgPool, store: &MemoryStore) -> Re
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query("DELETE FROM quote_proj").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM quote_proj")
+        .execute(&mut *tx)
+        .await?;
     for q in store.all_quotes() {
         sqlx::query(
             r#"
@@ -1544,7 +1619,9 @@ pub async fn persist_projections(pool: &sqlx::PgPool, store: &MemoryStore) -> Re
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query("DELETE FROM layer_proj").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM layer_proj")
+        .execute(&mut *tx)
+        .await?;
     for l in store.all_layers() {
         sqlx::query(
             r#"
@@ -1563,7 +1640,9 @@ pub async fn persist_projections(pool: &sqlx::PgPool, store: &MemoryStore) -> Re
         .execute(&mut *tx)
         .await?;
     }
-    sqlx::query("DELETE FROM resolution_proj").execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM resolution_proj")
+        .execute(&mut *tx)
+        .await?;
     for r in store.all_resolutions() {
         sqlx::query(
             r#"
@@ -1651,7 +1730,11 @@ fn json_i128(v: serde_json::Value) -> Vec<i128> {
     v.as_array()
         .map(|a| {
             a.iter()
-                .filter_map(|x| x.as_str().and_then(|s| s.parse().ok()).or_else(|| x.as_i64().map(i128::from)))
+                .filter_map(|x| {
+                    x.as_str()
+                        .and_then(|s| s.parse().ok())
+                        .or_else(|| x.as_i64().map(i128::from))
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -1754,7 +1837,10 @@ mod tests {
         store.wipe_derived();
         assert!(store.list().is_empty());
         assert!(store.listings().is_empty());
-        assert!(store.catalog_tags().iter().any(|t| t.name == "macro" && t.used == 0));
+        assert!(store
+            .catalog_tags()
+            .iter()
+            .any(|t| t.name == "macro" && t.used == 0));
     }
 
     #[test]

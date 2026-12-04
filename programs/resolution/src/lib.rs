@@ -70,9 +70,7 @@ pub mod resolution {
         rec.close_ts = market.close_ts;
         rec.report_open_ts = market.report_opens_at();
         rec.report_window_secs = market.report_window_secs;
-        rec.report_deadline = rec
-            .report_open_ts
-            .saturating_add(market.report_window_secs);
+        rec.report_deadline = rec.report_open_ts.saturating_add(market.report_window_secs);
         rec.challenge_secs = market.challenge_secs;
         rec.challenge_end = 0;
         rec.vote_end = 0;
@@ -118,7 +116,8 @@ pub mod resolution {
         );
         validate_outcome(rec.family, rec.n_atoms, &outcome)?;
 
-        let effect = apply(&snapshot(rec, now), Event::Submit).map_err(|_| error!(ResError::BadPhase))?;
+        let effect =
+            apply(&snapshot(rec, now), Event::Submit).map_err(|_| error!(ResError::BadPhase))?;
         require!(effect == Effect::BecomeProposed, ResError::BadPhase);
         rec.phase = Phase::Proposed as u8;
         rec.proposer = reporter;
@@ -138,12 +137,18 @@ pub mod resolution {
     pub fn challenge(ctx: Context<ChallengeRecord>, outcome: Outcome) -> Result<()> {
         let rec = &mut ctx.accounts.record;
         let now = Clock::get()?.unix_timestamp;
-        require!(is_member(rec, &ctx.accounts.reporter.key()), ResError::NotReporter);
+        require!(
+            is_member(rec, &ctx.accounts.reporter.key()),
+            ResError::NotReporter
+        );
         require!(
             !halted_early(rec.early_resolve, ctx.accounts.market.status),
             ResError::MustVoid
         );
-        require!(ctx.accounts.reporter.key() != rec.proposer, ResError::SelfChallenge);
+        require!(
+            ctx.accounts.reporter.key() != rec.proposer,
+            ResError::SelfChallenge
+        );
         require!(
             bond_meets_min(
                 &ctx.accounts.bond.to_account_info(),
@@ -154,12 +159,16 @@ pub mod resolution {
         );
         // Challenger bond PDA must be locked by this reporter (not the proposer's cbond).
         require!(
-            bond_holder_is(&ctx.accounts.bond.to_account_info(), &ctx.accounts.reporter.key()),
+            bond_holder_is(
+                &ctx.accounts.bond.to_account_info(),
+                &ctx.accounts.reporter.key()
+            ),
             ResError::BondNotLocked
         );
         validate_outcome(rec.family, rec.n_atoms, &outcome)?;
         require!(!outcome.same_as(&rec.proposed), ResError::SameOutcome);
-        let effect = apply(&snapshot(rec, now), Event::Challenge).map_err(|_| error!(ResError::BadPhase))?;
+        let effect =
+            apply(&snapshot(rec, now), Event::Challenge).map_err(|_| error!(ResError::BadPhase))?;
         require!(effect == Effect::BecomeVoting, ResError::BadPhase);
         rec.phase = Phase::Voting as u8;
         rec.challenger = ctx.accounts.reporter.key();
@@ -175,7 +184,10 @@ pub mod resolution {
         require!(rec.phase == Phase::Voting as u8, ResError::BadPhase);
         let now = Clock::get()?.unix_timestamp;
         require!(now < rec.vote_end, ResError::BadWindow);
-        require!(is_member(rec, &ctx.accounts.voter.key()), ResError::NotReporter);
+        require!(
+            is_member(rec, &ctx.accounts.voter.key()),
+            ResError::NotReporter
+        );
         let ballot = &mut ctx.accounts.ballot;
         require!(!ballot.cast, ResError::AlreadyVoted);
         ballot.record = rec.key();
@@ -192,7 +204,10 @@ pub mod resolution {
     }
 
     pub fn finalize(ctx: Context<Finalize>) -> Result<()> {
-        require!(ctx.accounts.market.key() == ctx.accounts.record.market, ResError::CommitteeMismatch);
+        require!(
+            ctx.accounts.market.key() == ctx.accounts.record.market,
+            ResError::CommitteeMismatch
+        );
         let now = Clock::get()?.unix_timestamp;
         let halted = ctx.accounts.market.status;
         let sync_status = {
@@ -293,7 +308,10 @@ pub mod resolution {
 
     /// M-of-N VOID: each member endorses once; transition runs when `void_votes >= m`.
     pub fn void_resolution(ctx: Context<VoidRecord>) -> Result<()> {
-        require!(ctx.accounts.market.key() == ctx.accounts.record.market, ResError::CommitteeMismatch);
+        require!(
+            ctx.accounts.market.key() == ctx.accounts.record.market,
+            ResError::CommitteeMismatch
+        );
         let now = Clock::get()?.unix_timestamp;
         // Before close_ts the market must already be halted so fills cannot continue.
         if now < ctx.accounts.record.close_ts {
@@ -304,7 +322,10 @@ pub mod resolution {
         }
         let sync = {
             let rec = &mut ctx.accounts.record;
-            require!(is_member(rec, &ctx.accounts.reporter.key()), ResError::NotReporter);
+            require!(
+                is_member(rec, &ctx.accounts.reporter.key()),
+                ResError::NotReporter
+            );
             // Machine must still allow Void (Open, window, early_ok).
             apply(&snapshot(rec, now), Event::Void).map_err(|_| error!(ResError::BadPhase))?;
             let ballot = &mut ctx.accounts.ballot;
@@ -342,7 +363,10 @@ pub mod resolution {
             ctx.accounts.reporter.key() == ctx.accounts.market.platform,
             ResError::NotAdmin
         );
-        require!(ctx.accounts.market.key() == ctx.accounts.record.market, ResError::CommitteeMismatch);
+        require!(
+            ctx.accounts.market.key() == ctx.accounts.record.market,
+            ResError::CommitteeMismatch
+        );
         // Same gate as submit_result: early_resolve + Halted ⇒ VOID only.
         require!(
             !(ctx.accounts.record.early_resolve
@@ -362,7 +386,8 @@ pub mod resolution {
             let rec = &mut ctx.accounts.record;
             let now = Clock::get()?.unix_timestamp;
             validate_outcome(rec.family, rec.n_atoms, &outcome)?;
-            apply(&snapshot(rec, now), Event::AdminSubmit).map_err(|_| error!(ResError::AwaitingAdmin))?;
+            apply(&snapshot(rec, now), Event::AdminSubmit)
+                .map_err(|_| error!(ResError::AwaitingAdmin))?;
             rec.phase = Phase::Finalized as u8;
             rec.proposer = ctx.accounts.reporter.key();
             rec.proposed = outcome;
@@ -385,11 +410,15 @@ pub mod resolution {
             ctx.accounts.reporter.key() == ctx.accounts.market.platform,
             ResError::NotAdmin
         );
-        require!(ctx.accounts.market.key() == ctx.accounts.record.market, ResError::CommitteeMismatch);
+        require!(
+            ctx.accounts.market.key() == ctx.accounts.record.market,
+            ResError::CommitteeMismatch
+        );
         {
             let rec = &mut ctx.accounts.record;
             let now = Clock::get()?.unix_timestamp;
-            apply(&snapshot(rec, now), Event::AdminVoid).map_err(|_| error!(ResError::AwaitingAdmin))?;
+            apply(&snapshot(rec, now), Event::AdminVoid)
+                .map_err(|_| error!(ResError::AwaitingAdmin))?;
             rec.phase = Phase::Voided as u8;
             rec.slash_due = false;
             rec.refunds_due = true;
@@ -443,10 +472,7 @@ fn snapshot(rec: &Resolution, now: i64) -> Case {
 }
 
 fn is_member(rec: &Resolution, who: &Pubkey) -> bool {
-    rec.members
-        .iter()
-        .take(rec.n as usize)
-        .any(|m| m == who)
+    rec.members.iter().take(rec.n as usize).any(|m| m == who)
 }
 
 fn can_propose(rec: &Resolution, who: &Pubkey) -> bool {
@@ -906,8 +932,10 @@ mod tests {
 
     #[test]
     fn resolution_account_fits() {
-        let mut rec = Resolution::default();
-        rec.phase = Phase::Finalized as u8;
+        let rec = Resolution {
+            phase: Phase::Finalized as u8,
+            ..Resolution::default()
+        };
         let mut data = Vec::new();
         rec.try_serialize(&mut data).unwrap();
         assert!(
@@ -924,8 +952,10 @@ mod tests {
     /// vault `views::Resolution` must deserialize the same bytes; the field order is the contract.
     #[test]
     fn proposed_once_is_the_trailing_field() {
-        let mut rec = Resolution::default();
-        rec.proposed_once = true;
+        let mut rec = Resolution {
+            proposed_once: true,
+            ..Resolution::default()
+        };
         let mut data = Vec::new();
         rec.try_serialize(&mut data).unwrap();
         assert_eq!(*data.last().unwrap(), 1u8);

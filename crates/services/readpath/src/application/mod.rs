@@ -1,12 +1,13 @@
 //! Use-cases. Opens a sqlx transaction and passes it as Domain `Context`.
 
 use crate::domain::{
-    CatalogTag, CatalogTagRepository, Comment, CommentRepository, DomainError, Fill, FillJournalRepository, Listing,
-    ListingApplication, ListingApplicationRepository, ListingRepository, ReviewLog,
+    CatalogTag, CatalogTagRepository, Comment, CommentRepository, DomainError, Fill,
+    FillJournalRepository, Listing, ListingApplication, ListingApplicationRepository,
+    ListingRepository, ReviewLog,
 };
 use crate::infrastructure::{
-    CatalogTagRepositoryImpl, CommentRepositoryImpl, FillJournalRepositoryImpl, ListingApplicationRepositoryImpl,
-    ListingRepositoryImpl, PgPool,
+    CatalogTagRepositoryImpl, CommentRepositoryImpl, FillJournalRepositoryImpl,
+    ListingApplicationRepositoryImpl, ListingRepositoryImpl, PgPool,
 };
 
 #[derive(Clone)]
@@ -75,7 +76,12 @@ impl CatalogService {
         Ok(saved)
     }
 
-    pub async fn list_comments(&self, market: &str, offset: i64, limit: i64) -> Result<Option<Vec<Comment>>, DomainError> {
+    pub async fn list_comments(
+        &self,
+        market: &str,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Option<Vec<Comment>>, DomainError> {
         let Some(pool) = &self.pool else {
             return Ok(None);
         };

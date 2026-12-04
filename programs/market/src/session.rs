@@ -6,8 +6,8 @@
 //!
 //! Greenfield layout only: wipe ledger / redeploy instead of hot-migrating account bytes.
 
-use anchor_lang::prelude::*;
 use crate::MarketError;
+use anchor_lang::prelude::*;
 pub use session_keys::{session_auth_or, SessionError, SessionTokenV2};
 
 /// On-chain program id that creates / revokes MagicBlock SessionToken accounts.
@@ -108,11 +108,18 @@ pub fn check_trader(
     Ok(())
 }
 
-pub fn debit_remaining(session: &mut Option<&mut Session>, trader: &Pubkey, owner: &Pubkey, amount: u64) -> Result<()> {
+pub fn debit_remaining(
+    session: &mut Option<&mut Session>,
+    trader: &Pubkey,
+    owner: &Pubkey,
+    amount: u64,
+) -> Result<()> {
     if trader == owner {
         return Ok(());
     }
-    let s = session.as_deref_mut().ok_or(error!(MarketError::SessionUnauthorized))?;
+    let s = session
+        .as_deref_mut()
+        .ok_or(error!(MarketError::SessionUnauthorized))?;
     require!(s.remaining_usdc >= amount, MarketError::SessionUnauthorized);
     s.remaining_usdc = s.remaining_usdc.saturating_sub(amount);
     Ok(())

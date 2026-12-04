@@ -79,9 +79,9 @@ pub fn independent_poisson_2d(k_max: u32, lambda_home: Q64, lambda_away: Q64) ->
     let ph = poisson_pmf_trunc(k_max, lambda_home);
     let pa = poisson_pmf_trunc(k_max, lambda_away);
     let mut w = Vec::with_capacity(n * n);
-    for i in 0..n {
-        for j in 0..n {
-            w.push(ph[i].saturating_mul(pa[j]));
+    for ph_i in ph.iter().take(n) {
+        for pa_j in pa.iter().take(n) {
+            w.push(ph_i.saturating_mul(*pa_j));
         }
     }
     normalize(&w)
@@ -159,7 +159,8 @@ impl TruncatedNormal {
         let dx = span.checked_div(den).unwrap_or(Q64::ZERO);
         let width = sigma.saturating_mul(SQRT8);
         let i_lo = q_index_ceil(mu.saturating_sub(width).saturating_sub(x_min), dx).min(n);
-        let i_hi = q_index_floor(mu.saturating_add(width).saturating_sub(x_min), dx).min(n.saturating_sub(1));
+        let i_hi = q_index_floor(mu.saturating_add(width).saturating_sub(x_min), dx)
+            .min(n.saturating_sub(1));
         let inv_sigma = Q64::ONE.checked_div(sigma).unwrap_or(Q64::ZERO);
         Self {
             n,
@@ -187,7 +188,9 @@ impl TruncatedNormal {
         if i >= self.n || i < self.i_lo || i > self.i_hi {
             return Q64::ZERO;
         }
-        let x = self.x_min.saturating_add(self.dx.saturating_mul(Q64::from_int(i as i64)));
+        let x = self
+            .x_min
+            .saturating_add(self.dx.saturating_mul(Q64::from_int(i as i64)));
         self.mass_at_x(x)
     }
 
@@ -204,8 +207,8 @@ impl TruncatedNormal {
         let mut x = self
             .x_min
             .saturating_add(self.dx.saturating_mul(Q64::from_int(lo as i64)));
-        for i in lo..=hi {
-            p0[i] = self.mass_at_x(x).raw();
+        for slot in p0.iter_mut().take(hi + 1).skip(lo) {
+            *slot = self.mass_at_x(x).raw();
             x = x.saturating_add(self.dx);
         }
     }
@@ -230,7 +233,14 @@ pub fn fill_truncated_normal_weights(
 }
 
 /// Unnormalized $\mathcal{N}$ mass at node $i$. Same kernel as `truncated_normal` before `normalize`.
-pub fn truncated_normal_weight_at(i: usize, n: usize, x_min: Q64, x_max: Q64, mu: Q64, sigma: Q64) -> Q64 {
+pub fn truncated_normal_weight_at(
+    i: usize,
+    n: usize,
+    x_min: Q64,
+    x_max: Q64,
+    mu: Q64,
+    sigma: Q64,
+) -> Q64 {
     TruncatedNormal::new(n, x_min, x_max, mu, sigma).weight_at(i)
 }
 
@@ -241,7 +251,14 @@ pub fn truncated_normal(n: usize, x_min: Q64, x_max: Q64, mu: Q64, sigma: Q64) -
 }
 
 /// Lognormal prior: $\log X\sim\mathcal{N}(\mu,\sigma^2)$ on a log-spaced grid of $X$.
-pub fn truncated_lognormal_weight_at(i: usize, n: usize, x_min: Q64, x_max: Q64, mu: Q64, sigma: Q64) -> Q64 {
+pub fn truncated_lognormal_weight_at(
+    i: usize,
+    n: usize,
+    x_min: Q64,
+    x_max: Q64,
+    mu: Q64,
+    sigma: Q64,
+) -> Q64 {
     assert!(n >= 2 && x_min.raw() > 0 && x_max > x_min && sigma.raw() > 0);
     truncated_normal_weight_at(i, n, x_min.ln(), x_max.ln(), mu, sigma)
 }
@@ -258,9 +275,7 @@ pub fn binom(n: u32, k: u32) -> Option<u32> {
     let k = k.min(n - k);
     let mut acc = 1u64;
     for i in 0..k {
-        acc = acc
-            .saturating_mul((n - i) as u64)
-            / (i as u64 + 1);
+        acc = acc.saturating_mul((n - i) as u64) / (i as u64 + 1);
         if acc > u32::MAX as u64 {
             return None;
         }
@@ -310,11 +325,14 @@ pub fn simplex_chunk_raw(
     let mut out = Vec::with_capacity(end - start);
     let mut idx = 0usize;
     let mut acc = Vec::with_capacity(k);
-    simplex_walk(k, bins, &mut acc, &mut idx, start, end, alpha, bins, &mut out);
+    simplex_walk(
+        k, bins, &mut acc, &mut idx, start, end, alpha, bins, &mut out,
+    );
     assert_eq!(out.len(), end - start);
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn simplex_walk(
     k: usize,
     remaining: usize,
@@ -432,8 +450,8 @@ mod tests {
         let mut raw = Vec::new();
         kn.fill_raw(&mut raw, 0, n);
         assert_eq!(raw.len(), n);
-        for i in 0..n {
-            assert_eq!(raw[i], kn.weight_at(i).raw());
+        for (i, w) in raw.iter().enumerate() {
+            assert_eq!(*w, kn.weight_at(i).raw());
         }
     }
 

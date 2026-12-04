@@ -3,28 +3,31 @@
 use crate::application::CatalogService;
 use crate::compose::{compose_out, ComposeBody};
 use crate::domain::{
-    accept_language_chain, i18n_from_json, i18n_to_json, normalize_i18n, normalize_source_locale, normalize_tags,
-    pick_display, region_blocked, valid_pubkey, CatalogTag, Comment, DomainError, Fill, I18nMap, Listing,
-    ListingApplication, ReviewLog, APP_APPROVED, APP_DUPLICATE, APP_PENDING, APP_REJECTED,
+    accept_language_chain, i18n_from_json, i18n_to_json, normalize_i18n, normalize_source_locale,
+    normalize_tags, pick_display, region_blocked, valid_pubkey, CatalogTag, Comment, DomainError,
+    Fill, I18nMap, Listing, ListingApplication, ReviewLog, APP_APPROVED, APP_DUPLICATE,
+    APP_PENDING, APP_REJECTED,
 };
 use crate::peak::{peak_risk, PeakRisk};
-use crate::store::{ApplicationRow, CommentRow, FillMeta, ListingMeta, MarketProj, MemoryStore, ReviewLogRow};
-use axum::http::HeaderMap;
+use crate::store::{
+    ApplicationRow, CommentRow, FillMeta, ListingMeta, MarketProj, MemoryStore, ReviewLogRow,
+};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use client::{ata, decode_user_vault, user_vault};
-use solana_client::nonblocking::rpc_client::RpcClient;
-use solana_sdk::commitment_config::CommitmentConfig;
-use solana_sdk::pubkey::Pubkey;
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use client::{ata, decode_user_vault, user_vault};
 use futures_util::{SinkExt, StreamExt};
 use math::settle::{layer_loss, usdc};
 use math::Q64;
-use quote::{decode_mask, q_bps, q_bps_renorm, ticket_from_view, ticket_from_view_ex, QuoteView};
+use quote::{decode_mask, q_bps, q_bps_renorm, ticket_from_view_ex, QuoteView};
 use serde::{Deserialize, Serialize};
+use solana_client::nonblocking::rpc_client::RpcClient;
+use solana_sdk::commitment_config::CommitmentConfig;
+use solana_sdk::pubkey::Pubkey;
 use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::CorsLayer;
@@ -223,7 +226,7 @@ fn page_window(total: u64, page: u32, limit: u32) -> (u32, u32, u32, usize) {
     let pages = if total == 0 {
         1
     } else {
-        ((total + u64::from(limit) - 1) / u64::from(limit)) as u32
+        total.div_ceil(u64::from(limit)) as u32
     };
     let page = page.max(1).min(pages);
     let start = (u64::from(page.saturating_sub(1)).saturating_mul(u64::from(limit))) as usize;
@@ -287,12 +290,24 @@ fn market_matches(m: &crate::store::MarketProj, listing: Option<&ListingMeta>, q
     if needle.is_empty() {
         return true;
     }
-    let title = listing.map(|l| l.title.to_ascii_lowercase()).unwrap_or_default();
-    let tags = listing.map(|l| l.tags_label().to_ascii_lowercase()).unwrap_or_default();
-    let topic = listing.map(|l| l.topic.to_ascii_lowercase()).unwrap_or_default();
-    let tag = listing.map(|l| l.tag.to_ascii_lowercase()).unwrap_or_default();
-    let description = listing.map(|l| l.description.to_ascii_lowercase()).unwrap_or_default();
-    let event = listing.map(|l| l.event.to_ascii_lowercase()).unwrap_or_default();
+    let title = listing
+        .map(|l| l.title.to_ascii_lowercase())
+        .unwrap_or_default();
+    let tags = listing
+        .map(|l| l.tags_label().to_ascii_lowercase())
+        .unwrap_or_default();
+    let topic = listing
+        .map(|l| l.topic.to_ascii_lowercase())
+        .unwrap_or_default();
+    let tag = listing
+        .map(|l| l.tag.to_ascii_lowercase())
+        .unwrap_or_default();
+    let description = listing
+        .map(|l| l.description.to_ascii_lowercase())
+        .unwrap_or_default();
+    let event = listing
+        .map(|l| l.event.to_ascii_lowercase())
+        .unwrap_or_default();
     let i18n_hay = listing
         .map(|l| {
             listing_i18n(l)
@@ -346,7 +361,7 @@ fn recover_mask(n: u16, want: &str) -> Option<String> {
         return None;
     }
     let want = want.trim_start_matches("0x").to_ascii_lowercase();
-    let need = (n as usize + 7) / 8;
+    let need = (n as usize).div_ceil(8);
     let max = 1u32 << n;
     for bits in 1..max {
         let mut bytes = vec![0u8; need];
@@ -413,7 +428,9 @@ fn fill_from_durable_journal(owner: &str, market: &str, want: &str) -> Option<Fi
             continue;
         }
         if let (Some(kind), Some(a), Some(b)) = (rec.skellam_kind, rec.a, rec.b) {
-            let h = hex32(&client::market::ids::skellam_ticket(kind, a as i16, b as i16));
+            let h = hex32(&client::market::ids::skellam_ticket(
+                kind, a as i16, b as i16,
+            ));
             let stored = rec
                 .set_hash
                 .as_deref()
@@ -463,7 +480,14 @@ fn fill_from_durable_journal(owner: &str, market: &str, want: &str) -> Option<Fi
     None
 }
 
-fn fill_for(st: &AppState, owner: &str, market: &str, set_hash: &str, family: u8, n: u16) -> Option<FillMeta> {
+fn fill_for(
+    st: &AppState,
+    owner: &str,
+    market: &str,
+    set_hash: &str,
+    family: u8,
+    n: u16,
+) -> Option<FillMeta> {
     let hash = set_hash.trim_start_matches("0x").to_ascii_lowercase();
     if let Some(row) = st.store.fills_of(owner, market, &hash) {
         return Some(row);
@@ -518,18 +542,14 @@ fn fill_from_meta(row: &FillMeta) -> Result<Fill, crate::domain::DomainError> {
 }
 
 fn remember_compose_fill(st: &AppState, body: &ComposeBody) -> Option<Fill> {
-    let Some(market) = body.market.as_deref() else {
-        return None;
-    };
+    let market = body.market.as_deref()?;
     let owner = body.owner.trim();
     if owner.is_empty() {
         return None;
     }
     match body.op.as_str() {
         "buy_set" | "sell_set" => {
-            let Some(mask) = body.mask.as_deref() else {
-                return None;
-            };
+            let mask = body.mask.as_deref()?;
             let Ok(bytes) = crate::compose::mask_bytes(mask) else {
                 return None;
             };
@@ -622,7 +642,10 @@ fn hydrate_begin_settle(st: &AppState, body: &mut ComposeBody) {
 }
 
 fn hydrate_payout_fill(st: &AppState, body: &mut ComposeBody) {
-    if matches!(body.op.as_str(), "begin_settle" | "payout" | "payout_skellam") {
+    if matches!(
+        body.op.as_str(),
+        "begin_settle" | "payout" | "payout_skellam"
+    ) {
         if let Some(market) = body.market.as_deref() {
             if let Some(m) = st.store.get(market) {
                 if body.n.is_none() {
@@ -688,12 +711,18 @@ fn abnormal_of(m: &crate::store::MarketProj, res: Option<&crate::store::Resoluti
 
 fn final_result_of(res: Option<&crate::store::ResolutionRow>) -> String {
     match res {
-        Some(r) if r.phase == 3 && !r.final_outcome.label.is_empty() => r.final_outcome.label.clone(),
+        Some(r) if r.phase == 3 && !r.final_outcome.label.is_empty() => {
+            r.final_outcome.label.clone()
+        }
         _ => String::new(),
     }
 }
 
-fn report_open_of(m: &crate::store::MarketProj, res: Option<&crate::store::ResolutionRow>, close_ts: i64) -> i64 {
+fn report_open_of(
+    m: &crate::store::MarketProj,
+    res: Option<&crate::store::ResolutionRow>,
+    close_ts: i64,
+) -> i64 {
     if m.report_open_ts > 0 {
         return m.report_open_ts;
     }
@@ -713,7 +742,11 @@ fn to_list_item(
 ) -> MarketListItem {
     let book = m.book();
     let c_max = book.c_max_usdc();
-    let l = if m.board_phase >= 1 { m.liability } else { book.l_max_usdc() };
+    let l = if m.board_phase >= 1 {
+        m.liability
+    } else {
+        book.l_max_usdc()
+    };
     let resolution_phase = res.as_ref().map(|r| r.phase);
     let extensions = res.as_ref().map(|r| r.extensions).unwrap_or(0);
     let close_ts = if m.close_ts > 0 {
@@ -724,7 +757,13 @@ fn to_list_item(
     let report_open_ts = report_open_of(&m, res.as_ref(), close_ts);
     let title_en = display_title(&listing, m.family);
     let i18n = listing_i18n(&listing);
-    let disp = pick_display(&title_en, &listing.event, &listing.description, &i18n, preferred);
+    let disp = pick_display(
+        &title_en,
+        &listing.event,
+        &listing.description,
+        &i18n,
+        preferred,
+    );
     let abnormal = abnormal_of(&m, res.as_ref());
     let final_result = final_result_of(res.as_ref());
     let liability = if m.board_phase >= 1 { m.liability } else { 0 };
@@ -789,8 +828,14 @@ fn default_pk() -> String {
     solana_sdk::pubkey::Pubkey::default().to_string()
 }
 
-async fn resolution_one(State(st): State<AppState>, Path(market): Path<String>) -> Result<impl IntoResponse, StatusCode> {
-    let row = st.store.resolution_of(&market).ok_or(StatusCode::NOT_FOUND)?;
+async fn resolution_one(
+    State(st): State<AppState>,
+    Path(market): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
+    let row = st
+        .store
+        .resolution_of(&market)
+        .ok_or(StatusCode::NOT_FOUND)?;
     let zero = default_pk();
     Ok(Json(serde_json::json!({
         "market": row.market,
@@ -838,7 +883,9 @@ struct EvidenceBody {
 }
 
 fn evidence_root() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var("EVIDENCE_DIR").unwrap_or_else(|_| "tmp/evidence".into()))
+    std::path::PathBuf::from(
+        std::env::var("EVIDENCE_DIR").unwrap_or_else(|_| "tmp/evidence".into()),
+    )
 }
 
 fn evidence_sha256_hex(text: &str) -> String {
@@ -883,7 +930,9 @@ async fn put_evidence(
     })))
 }
 
-async fn get_evidence(Path((market, hash)): Path<(String, String)>) -> Result<impl IntoResponse, StatusCode> {
+async fn get_evidence(
+    Path((market, hash)): Path<(String, String)>,
+) -> Result<impl IntoResponse, StatusCode> {
     let h = hash.trim().trim_start_matches("0x").to_ascii_lowercase();
     if h.len() != 64 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err(StatusCode::BAD_REQUEST);
@@ -902,7 +951,7 @@ async fn get_evidence(Path((market, hash)): Path<(String, String)>) -> Result<im
 
 fn parse_mask_hex(hex: &str) -> Result<Vec<u8>, StatusCode> {
     let h = hex.trim().trim_start_matches("0x");
-    if h.len() % 2 != 0 {
+    if !h.len().is_multiple_of(2) {
         return Err(StatusCode::BAD_REQUEST);
     }
     (0..h.len())
@@ -911,11 +960,13 @@ fn parse_mask_hex(hex: &str) -> Result<Vec<u8>, StatusCode> {
         .collect()
 }
 
-fn view_json(market: &str, v: QuoteView, shares: i64, fee_bps: u16) -> QuoteJson {
-    view_json_ex(market, v, shares, fee_bps, 0)
-}
-
-fn view_json_ex(market: &str, v: QuoteView, shares: i64, fee_bps: u16, fee_timing: u8) -> QuoteJson {
+fn view_json_ex(
+    market: &str,
+    v: QuoteView,
+    shares: i64,
+    fee_bps: u16,
+    fee_timing: u8,
+) -> QuoteJson {
     let t = ticket_from_view_ex(&v, shares, fee_bps, fee_timing);
     QuoteJson {
         market: market.to_string(),
@@ -1035,7 +1086,10 @@ async fn owner_positions(
             let family = m.as_ref().map(|x| x.family).unwrap_or(0);
             let status = m.as_ref().map(|x| x.status).unwrap_or(0);
             let board_phase = m.as_ref().map(|x| x.board_phase).unwrap_or(0);
-            let rho_hat_bps = m.as_ref().map(|x| q_bps(Q64::from_raw(x.rho_raw))).unwrap_or(0);
+            let rho_hat_bps = m
+                .as_ref()
+                .map(|x| q_bps(Q64::from_raw(x.rho_raw)))
+                .unwrap_or(0);
             let settle_cell = m.as_ref().map(|x| x.settle_cell).unwrap_or(0);
             let prompt = ticket_prompt(board_phase, p.claimed, p.paid_usdc);
             let bucket = ticket_bucket(&prompt);
@@ -1096,7 +1150,10 @@ async fn owner_positions(
         .iter()
         .filter(|p| p.prompt == "unclaimed_settle" || p.prompt == "unclaimed_refund")
         .count() as u64;
-    let paid_tickets = rows.iter().filter(|p| p.prompt == "paid" || p.prompt == "refunded").count() as u64;
+    let paid_tickets = rows
+        .iter()
+        .filter(|p| p.prompt == "paid" || p.prompt == "refunded")
+        .count() as u64;
     let paid_usdc = rows.iter().map(|p| p.paid_usdc).sum();
     let net_claimed = rows.iter().filter_map(|p| p.net_usdc).sum();
     let total = rows.len() as u64;
@@ -1193,9 +1250,13 @@ async fn quote_one(
     require_index_fresh(&st)?;
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
     let in_set = if let Some(kind) = q.kind {
-        let k_max = if row.extra_u2 == 0 { 10 } else { row.extra_u2 as u32 };
-        let mut masks = math::football::skellam_masks(kind, q.a, q.b, k_max)
-            .ok_or(StatusCode::BAD_REQUEST)?;
+        let k_max = if row.extra_u2 == 0 {
+            10
+        } else {
+            row.extra_u2 as u32
+        };
+        let mut masks =
+            math::football::skellam_masks(kind, q.a, q.b, k_max).ok_or(StatusCode::BAD_REQUEST)?;
         if masks.len() != 1 {
             return Err(StatusCode::BAD_REQUEST);
         }
@@ -1236,7 +1297,10 @@ pub struct BookJson {
     pub fee_bps: u16,
 }
 
-async fn book_one(State(st): State<AppState>, Path(market): Path<String>) -> Result<Json<BookJson>, StatusCode> {
+async fn book_one(
+    State(st): State<AppState>,
+    Path(market): Path<String>,
+) -> Result<Json<BookJson>, StatusCode> {
     require_index_fresh(&st)?;
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(BookJson {
@@ -1344,7 +1408,10 @@ async fn info_one(
 ) -> Result<Json<InfoJson>, StatusCode> {
     require_index_fresh(&st)?;
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
-    if listing_geo_hidden(st.store.listing_of(&market).as_ref(), request_country(&headers).as_deref()) {
+    if listing_geo_hidden(
+        st.store.listing_of(&market).as_ref(),
+        request_country(&headers).as_deref(),
+    ) {
         return Err(StatusCode::FORBIDDEN);
     }
     let book = row.book();
@@ -1354,7 +1421,13 @@ async fn info_one(
     let preferred = preferred_locales(&headers, None);
     let i18n = listing_i18n(&listing);
     let title_en = display_title(&listing, row.family);
-    let disp = pick_display(&title_en, &listing.event, &listing.description, &i18n, &preferred);
+    let disp = pick_display(
+        &title_en,
+        &listing.event,
+        &listing.description,
+        &i18n,
+        &preferred,
+    );
     let res = st.store.resolution_of(&market);
     let close_ts = if row.close_ts > 0 {
         row.close_ts
@@ -1363,7 +1436,11 @@ async fn info_one(
     };
     let report_open_ts = report_open_of(&row, res.as_ref(), close_ts);
     let c_max = book.c_max_usdc();
-    let l = if row.board_phase >= 1 { row.liability } else { book.l_max_usdc() };
+    let l = if row.board_phase >= 1 {
+        row.liability
+    } else {
+        book.l_max_usdc()
+    };
     Ok(Json(InfoJson {
         market,
         title: disp.title,
@@ -1424,7 +1501,10 @@ async fn info_one(
     }))
 }
 
-async fn pdf_one(State(st): State<AppState>, Path(market): Path<String>) -> Result<Json<PdfJson>, StatusCode> {
+async fn pdf_one(
+    State(st): State<AppState>,
+    Path(market): Path<String>,
+) -> Result<Json<PdfJson>, StatusCode> {
     require_index_fresh(&st)?;
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
     let book = row.book();
@@ -1437,7 +1517,11 @@ async fn pdf_one(State(st): State<AppState>, Path(market): Path<String>) -> Resu
     }))
 }
 
-async fn ws_market(ws: WebSocketUpgrade, State(st): State<AppState>, Path(market): Path<String>) -> impl IntoResponse {
+async fn ws_market(
+    ws: WebSocketUpgrade,
+    State(st): State<AppState>,
+    Path(market): Path<String>,
+) -> impl IntoResponse {
     ws.on_upgrade(move |socket| ws_loop(socket, st, market))
 }
 
@@ -1462,7 +1546,11 @@ async fn ws_loop(socket: WebSocket, st: AppState, market: String) {
     let mut last_theta = Vec::new();
     if let Some(row) = st.store.get(&market) {
         last_theta = row.theta.clone();
-        if tx.send(Message::Text(pdf_push(&market, &row).to_string().into())).await.is_err() {
+        if tx
+            .send(Message::Text(pdf_push(&market, &row).to_string().into()))
+            .await
+            .is_err()
+        {
             return;
         }
     }
@@ -1486,7 +1574,11 @@ async fn ws_loop(socket: WebSocket, st: AppState, market: String) {
     }
 }
 
-async fn list_auctions(State(st): State<AppState>, Query(q): Query<ListQ>, headers: HeaderMap) -> impl IntoResponse {
+async fn list_auctions(
+    State(st): State<AppState>,
+    Query(q): Query<ListQ>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
     let country = request_country(&headers);
     let mut rows: Vec<_> = st
         .store
@@ -1547,7 +1639,10 @@ fn unit_prem(premium: u64, capacity: u64) -> u128 {
     }
 }
 
-async fn layers_one(State(st): State<AppState>, Path(market): Path<String>) -> Result<impl IntoResponse, StatusCode> {
+async fn layers_one(
+    State(st): State<AppState>,
+    Path(market): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
     let book = row.book();
     let indexed = st.store.layers_of(&market);
@@ -1655,7 +1750,12 @@ struct ListingBody {
 fn tags_from_body(body: &ListingBody) -> Result<Vec<String>, StatusCode> {
     let mut raw = body.tags.clone();
     if raw.is_empty() {
-        if let Some(c) = body.category.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        if let Some(c) = body
+            .category
+            .as_ref()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+        {
             raw.push(c.to_string());
         }
     }
@@ -1674,7 +1774,10 @@ fn normalize_image_id(raw: &str) -> Result<String, StatusCode> {
     }
 }
 
-async fn put_listing(State(st): State<AppState>, Json(body): Json<ListingBody>) -> Result<impl IntoResponse, StatusCode> {
+async fn put_listing(
+    State(st): State<AppState>,
+    Json(body): Json<ListingBody>,
+) -> Result<impl IntoResponse, StatusCode> {
     let market = body.market.trim();
     let title = body.title.trim();
     if market.is_empty() || title.is_empty() {
@@ -1686,79 +1789,98 @@ async fn put_listing(State(st): State<AppState>, Json(body): Json<ListingBody>) 
     let existing = st.store.listing_of(market);
     // First write after OPEN may seed English; later writes freeze it (FR-UI-48).
     let locked = listing_canonical_locked(&st, market) && existing.is_some();
-    let (title, event, description, tags, topic, tag, blocked_regions, source_locale, i18n) = if locked {
-        let prev = existing.as_ref().expect("locked implies listing");
-        if !same_text(title, &prev.title)
-            || !same_text(body.event.trim(), &prev.event)
-            || !same_text(body.description.trim(), &prev.description)
-        {
-            return Err(StatusCode::CONFLICT);
-        }
-        let tags = if body.tags.is_empty() && body.category.as_ref().map(|s| s.trim()).filter(|s| !s.is_empty()).is_none()
-        {
-            prev.resolved_tags()
-        } else {
-            tags_from_body(&body)?
-        };
-        let topic = if body.topic.trim().is_empty() {
-            prev.topic.clone()
-        } else {
-            body.topic.trim().to_string()
-        };
-        let tag = if body.tag.trim().is_empty() {
-            prev.tag.clone()
-        } else {
-            body.tag.trim().to_string()
-        };
-        let blocked_regions = if body.blocked_regions.is_empty() {
-            prev.blocked_regions.clone()
-        } else {
-            body.blocked_regions.clone()
-        };
-        let source_locale = if body.source_locale.trim().is_empty() {
-            normalize_source_locale(&prev.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?
-        } else {
-            normalize_source_locale(&body.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?
-        };
-        let i18n = match body.i18n.clone() {
-            None => listing_i18n(prev),
-            Some(v) => parse_i18n_body(Some(v))?,
-        };
-        (
-            prev.title.clone(),
-            prev.event.clone(),
-            prev.description.clone(),
-            tags,
-            topic,
-            tag,
-            blocked_regions,
-            source_locale,
-            i18n,
-        )
-    } else {
-        (
-            title.to_string(),
-            body.event.trim().to_string(),
-            body.description.trim().to_string(),
-            tags_from_body(&body)?,
-            body.topic.trim().to_string(),
-            body.tag.trim().to_string(),
-            body.blocked_regions.clone(),
-            normalize_source_locale(&body.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?,
-            parse_i18n_body(body.i18n.clone())?,
-        )
-    };
-    let listing = Listing::new(market, title.clone(), tags, topic, tag, description.clone(), event.clone())
-        .and_then(|l| l.with_locale(source_locale.clone(), i18n.clone()))
-        .map_err(|_| StatusCode::BAD_REQUEST)?
-        .with_image({
-            let from_body = normalize_image_id(&body.image_id)?;
-            if from_body.is_empty() {
-                existing.as_ref().map(|p| p.image_id.clone()).unwrap_or_default()
-            } else {
-                from_body
+    let (title, event, description, tags, topic, tag, blocked_regions, source_locale, i18n) =
+        if locked {
+            let prev = existing.as_ref().expect("locked implies listing");
+            if !same_text(title, &prev.title)
+                || !same_text(body.event.trim(), &prev.event)
+                || !same_text(body.description.trim(), &prev.description)
+            {
+                return Err(StatusCode::CONFLICT);
             }
-        });
+            let tags = if body.tags.is_empty()
+                && body
+                    .category
+                    .as_ref()
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .is_none()
+            {
+                prev.resolved_tags()
+            } else {
+                tags_from_body(&body)?
+            };
+            let topic = if body.topic.trim().is_empty() {
+                prev.topic.clone()
+            } else {
+                body.topic.trim().to_string()
+            };
+            let tag = if body.tag.trim().is_empty() {
+                prev.tag.clone()
+            } else {
+                body.tag.trim().to_string()
+            };
+            let blocked_regions = if body.blocked_regions.is_empty() {
+                prev.blocked_regions.clone()
+            } else {
+                body.blocked_regions.clone()
+            };
+            let source_locale = if body.source_locale.trim().is_empty() {
+                normalize_source_locale(&prev.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?
+            } else {
+                normalize_source_locale(&body.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?
+            };
+            let i18n = match body.i18n.clone() {
+                None => listing_i18n(prev),
+                Some(v) => parse_i18n_body(Some(v))?,
+            };
+            (
+                prev.title.clone(),
+                prev.event.clone(),
+                prev.description.clone(),
+                tags,
+                topic,
+                tag,
+                blocked_regions,
+                source_locale,
+                i18n,
+            )
+        } else {
+            (
+                title.to_string(),
+                body.event.trim().to_string(),
+                body.description.trim().to_string(),
+                tags_from_body(&body)?,
+                body.topic.trim().to_string(),
+                body.tag.trim().to_string(),
+                body.blocked_regions.clone(),
+                normalize_source_locale(&body.source_locale)
+                    .map_err(|_| StatusCode::BAD_REQUEST)?,
+                parse_i18n_body(body.i18n.clone())?,
+            )
+        };
+    let listing = Listing::new(
+        market,
+        title.clone(),
+        tags,
+        topic,
+        tag,
+        description.clone(),
+        event.clone(),
+    )
+    .and_then(|l| l.with_locale(source_locale.clone(), i18n.clone()))
+    .map_err(|_| StatusCode::BAD_REQUEST)?
+    .with_image({
+        let from_body = normalize_image_id(&body.image_id)?;
+        if from_body.is_empty() {
+            existing
+                .as_ref()
+                .map(|p| p.image_id.clone())
+                .unwrap_or_default()
+        } else {
+            from_body
+        }
+    });
     st.catalog
         .put_listing(&listing)
         .await
@@ -1802,10 +1924,18 @@ async fn list_tags(State(st): State<AppState>) -> impl IntoResponse {
     Json(serde_json::json!({ "items": st.store.catalog_tags() }))
 }
 
-async fn put_tag(State(st): State<AppState>, Json(body): Json<TagBody>) -> Result<impl IntoResponse, StatusCode> {
+async fn put_tag(
+    State(st): State<AppState>,
+    Json(body): Json<TagBody>,
+) -> Result<impl IntoResponse, StatusCode> {
     let tag = CatalogTag::new(body.name).map_err(|_| StatusCode::BAD_REQUEST)?;
-    st.store.add_catalog_tag(&tag.name).map_err(|_| StatusCode::BAD_REQUEST)?;
-    st.catalog.put_tag(&tag).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    st.store
+        .add_catalog_tag(&tag.name)
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    st.catalog
+        .put_tag(&tag)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(serde_json::json!({
         "ok": true,
         "name": tag.name,
@@ -1813,7 +1943,10 @@ async fn put_tag(State(st): State<AppState>, Json(body): Json<TagBody>) -> Resul
     })))
 }
 
-async fn delete_tag(State(st): State<AppState>, Path(name): Path<String>) -> Result<impl IntoResponse, StatusCode> {
+async fn delete_tag(
+    State(st): State<AppState>,
+    Path(name): Path<String>,
+) -> Result<impl IntoResponse, StatusCode> {
     let tag = CatalogTag::new(name).map_err(|_| StatusCode::BAD_REQUEST)?;
     match st.store.delete_catalog_tag(&tag.name) {
         Ok(name) => {
@@ -1829,7 +1962,10 @@ async fn delete_tag(State(st): State<AppState>, Path(name): Path<String>) -> Res
     }
 }
 
-async fn put_ticket(State(st): State<AppState>, Json(body): Json<FillMeta>) -> Result<impl IntoResponse, StatusCode> {
+async fn put_ticket(
+    State(st): State<AppState>,
+    Json(body): Json<FillMeta>,
+) -> Result<impl IntoResponse, StatusCode> {
     if body.owner.trim().is_empty() || body.market.trim().is_empty() {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -1856,7 +1992,9 @@ async fn put_ticket(State(st): State<AppState>, Json(body): Json<FillMeta>) -> R
     }
     st.store.set_fill(row.clone());
     persist_fill_journal(&row);
-    Ok(Json(serde_json::json!({ "ok": true, "set_hash": row.set_hash })))
+    Ok(Json(
+        serde_json::json!({ "ok": true, "set_hash": row.set_hash }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -1911,7 +2049,8 @@ async fn put_comment(
     if st.store.get(&market).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
-    let comment = Comment::new(&market, body.author, body.body).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let comment =
+        Comment::new(&market, body.author, body.body).map_err(|_| StatusCode::BAD_REQUEST)?;
     let saved = st
         .catalog
         .put_comment(&comment)
@@ -1974,7 +2113,11 @@ fn allow_unreviewed_create() -> bool {
 fn is_create_op(op: &str) -> bool {
     matches!(
         op,
-        "create_skellam" | "create_gaussian" | "create_lognormal" | "create_dirichlet" | "create_bernoulli"
+        "create_skellam"
+            | "create_gaussian"
+            | "create_lognormal"
+            | "create_dirichlet"
+            | "create_bernoulli"
     )
 }
 
@@ -2033,13 +2176,14 @@ fn unix_now() -> i64 {
 }
 
 fn is_platform_signer_op(op: &str) -> bool {
-    matches!(op, "claim_fees" | "sweep_fees" | "cover_lp_loss" | "set_tap")
+    matches!(
+        op,
+        "claim_fees" | "sweep_fees" | "cover_lp_loss" | "set_tap"
+    )
 }
 
 fn indexed_market_row(st: &AppState, market: &str) -> Result<crate::store::MarketProj, StatusCode> {
-    st.store
-        .get(market)
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+    st.store.get(market).ok_or(StatusCode::SERVICE_UNAVAILABLE)
 }
 
 /// Bind claim_fees / cover_lp_loss to indexed `Market.platform` (must sign).
@@ -2105,7 +2249,7 @@ fn require_trading_open(st: &AppState, body: &ComposeBody) -> Result<(), StatusC
     if is_prediction_fill_op(&body.op) && row.close_ts > 0 && now >= row.close_ts {
         return Err(StatusCode::FORBIDDEN);
     }
-    if matches!(row.status, 2 | 3 | 4) {
+    if matches!(row.status, 2..=4) {
         return Err(StatusCode::FORBIDDEN);
     }
     if is_auction_write_op(&body.op) {
@@ -2149,7 +2293,7 @@ fn require_approved_create(st: &AppState, body: &ComposeBody) -> Result<(), Stat
 fn reviewer_allowlist() -> Vec<String> {
     std::env::var("REVIEWER_PUBKEYS")
         .unwrap_or_default()
-        .split(|c| c == ',' || c == ' ' || c == ';')
+        .split([',', ' ', ';'])
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect()
@@ -2158,7 +2302,7 @@ fn reviewer_allowlist() -> Vec<String> {
 fn operator_allowlist() -> Vec<String> {
     std::env::var("OPERATOR_PUBKEYS")
         .unwrap_or_default()
-        .split(|c| c == ',' || c == ' ' || c == ';')
+        .split([',', ' ', ';'])
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect()
@@ -2167,10 +2311,10 @@ fn operator_allowlist() -> Vec<String> {
 /// Local: empty REVIEWER_PUBKEYS → any wallet may review (dev).
 /// staging/production: empty → nobody (fail closed).
 fn open_review_when_empty() -> bool {
-    match std::env::var("CPM_ENV").unwrap_or_else(|_| "local".into()).to_ascii_lowercase().as_str() {
-        "production" | "prod" | "staging" => false,
-        _ => true,
-    }
+    let env = std::env::var("CPM_ENV")
+        .unwrap_or_else(|_| "local".into())
+        .to_ascii_lowercase();
+    !matches!(env.as_str(), "production" | "prod" | "staging")
 }
 
 fn is_reviewer(pk: &str) -> bool {
@@ -2385,14 +2529,18 @@ async fn persist_app(
     Ok(stored)
 }
 
-async fn put_application(State(st): State<AppState>, Json(body): Json<ApplicationBody>) -> Result<impl IntoResponse, StatusCode> {
+async fn put_application(
+    State(st): State<AppState>,
+    Json(body): Json<ApplicationBody>,
+) -> Result<impl IntoResponse, StatusCode> {
     let compose_json = if body.compose.is_null() {
         String::new()
     } else {
         body.compose.to_string()
     };
     let i18n = parse_i18n_body(body.i18n.clone())?;
-    let source_locale = normalize_source_locale(&body.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?;
+    let source_locale =
+        normalize_source_locale(&body.source_locale).map_err(|_| StatusCode::BAD_REQUEST)?;
     let mut app = ListingApplication::submit(
         body.applicant,
         body.family,
@@ -2411,21 +2559,39 @@ async fn put_application(State(st): State<AppState>, Json(body): Json<Applicatio
     if let Some(hit) = st.store.application_by_dup(&app.dup_key) {
         app.status = APP_DUPLICATE;
         app.reason = format!("duplicate of application {}", hit.id);
-        let stored = persist_app(&st, app, "auto_duplicate", "system", &format!("dup {}", hit.id)).await?;
+        let stored = persist_app(
+            &st,
+            app,
+            "auto_duplicate",
+            "system",
+            &format!("dup {}", hit.id),
+        )
+        .await?;
         return Ok((
             StatusCode::CONFLICT,
-            Json(application_json(&stored, &st.store.review_logs_of(stored.id))),
+            Json(application_json(
+                &stored,
+                &st.store.review_logs_of(stored.id),
+            )),
         ));
     }
     let stored = persist_app(&st, app, "submit", "system", "queued for review").await?;
     Ok((
         StatusCode::OK,
-        Json(application_json(&stored, &st.store.review_logs_of(stored.id))),
+        Json(application_json(
+            &stored,
+            &st.store.review_logs_of(stored.id),
+        )),
     ))
 }
 
-async fn list_applications(State(st): State<AppState>, Query(q): Query<ApplicationPageQ>) -> impl IntoResponse {
-    let (total, items) = st.store.list_applications(q.status, q.applicant.as_deref(), q.page, q.limit);
+async fn list_applications(
+    State(st): State<AppState>,
+    Query(q): Query<ApplicationPageQ>,
+) -> impl IntoResponse {
+    let (total, items) =
+        st.store
+            .list_applications(q.status, q.applicant.as_deref(), q.page, q.limit);
     let (page, limit, pages, _) = page_window(total, q.page, q.limit);
     Json(serde_json::json!({
         "page": page,
@@ -2436,16 +2602,28 @@ async fn list_applications(State(st): State<AppState>, Query(q): Query<Applicati
     }))
 }
 
-async fn application_one(State(st): State<AppState>, Path(id): Path<i64>) -> Result<impl IntoResponse, StatusCode> {
+async fn application_one(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<impl IntoResponse, StatusCode> {
     let row = st.store.application_of(id).ok_or(StatusCode::NOT_FOUND)?;
-    Ok(Json(application_json(&row, &st.store.review_logs_of(row.id))))
+    Ok(Json(application_json(
+        &row,
+        &st.store.review_logs_of(row.id),
+    )))
 }
 
-async fn review_application(State(st): State<AppState>, Json(body): Json<ReviewBody>) -> Result<impl IntoResponse, StatusCode> {
+async fn review_application(
+    State(st): State<AppState>,
+    Json(body): Json<ReviewBody>,
+) -> Result<impl IntoResponse, StatusCode> {
     if !is_reviewer(&body.reviewer) {
         return Err(StatusCode::FORBIDDEN);
     }
-    let mut row = st.store.application_of(body.id).ok_or(StatusCode::NOT_FOUND)?;
+    let mut row = st
+        .store
+        .application_of(body.id)
+        .ok_or(StatusCode::NOT_FOUND)?;
     let action = body.action.trim().to_ascii_lowercase();
     if action == "opened" {
         if row.status != APP_APPROVED {
@@ -2459,8 +2637,18 @@ async fn review_application(State(st): State<AppState>, Json(body): Json<ReviewB
         }
         row.market = body.market.trim().to_string();
         row.reviewer = body.reviewer.clone();
-        let stored = persist_app(&st, app_from_row(&row), "opened", &body.reviewer, body.market.trim()).await?;
-        return Ok(Json(application_json(&stored, &st.store.review_logs_of(stored.id))));
+        let stored = persist_app(
+            &st,
+            app_from_row(&row),
+            "opened",
+            &body.reviewer,
+            body.market.trim(),
+        )
+        .await?;
+        return Ok(Json(application_json(
+            &stored,
+            &st.store.review_logs_of(stored.id),
+        )));
     }
     if row.status != APP_PENDING {
         return Err(StatusCode::CONFLICT);
@@ -2482,7 +2670,10 @@ async fn review_application(State(st): State<AppState>, Json(body): Json<ReviewB
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
     let stored = persist_app(&st, app_from_row(&row), action, &body.reviewer, &row.reason).await?;
-    Ok(Json(application_json(&stored, &st.store.review_logs_of(stored.id))))
+    Ok(Json(application_json(
+        &stored,
+        &st.store.review_logs_of(stored.id),
+    )))
 }
 
 async fn listing_one(
@@ -2494,7 +2685,13 @@ async fn listing_one(
     let listing = st.store.listing_of(&market).ok_or(StatusCode::NOT_FOUND)?;
     let preferred = preferred_locales(&headers, q.locale.as_deref());
     let i18n = listing_i18n(&listing);
-    let disp = pick_display(&listing.title, &listing.event, &listing.description, &i18n, &preferred);
+    let disp = pick_display(
+        &listing.title,
+        &listing.event,
+        &listing.description,
+        &i18n,
+        &preferred,
+    );
     Ok(Json(serde_json::json!({
         "market": market,
         "title": disp.title,
@@ -2644,7 +2841,8 @@ async fn load_owner_vault(owner: &str) -> Result<serde_json::Value, ()> {
 }
 
 fn keeper_heartbeat() -> Option<notify::Heartbeat> {
-    let path = std::env::var("KEEPER_HEARTBEAT_PATH").unwrap_or_else(|_| "tmp/keeper-heartbeat.json".into());
+    let path = std::env::var("KEEPER_HEARTBEAT_PATH")
+        .unwrap_or_else(|_| "tmp/keeper-heartbeat.json".into());
     notify::read_heartbeat(path).ok().flatten()
 }
 
@@ -2669,7 +2867,10 @@ struct RolesQuery {
 async fn ops_status(State(st): State<AppState>) -> impl IntoResponse {
     let rows = st.store.list();
     let n = rows.len();
-    let covered = rows.iter().filter(|m| m.book().coverage().raw() > 0).count();
+    let covered = rows
+        .iter()
+        .filter(|m| m.book().coverage().raw() > 0)
+        .count();
     let c_r: u64 = rows.iter().map(|m| m.c_r).sum();
     let hb = keeper_heartbeat();
     Json(serde_json::json!({
@@ -2850,8 +3051,18 @@ fn mass_in(xs: &[(f64, u64)], lo: Option<f64>, hi: Option<f64>) -> u64 {
         .sum()
 }
 
-fn interval_cuts(family: u8, xmin: f64, xmax: f64, mu: f64, sigma: f64, xs: &[(f64, u64)]) -> Vec<serde_json::Value> {
-    let cuts: Vec<(String, Option<f64>, Option<f64>)> = if family == 1 && xmin >= -20.0 && xmax >= 8.0 {
+fn interval_cuts(
+    family: u8,
+    xmin: f64,
+    xmax: f64,
+    mu: f64,
+    sigma: f64,
+    xs: &[(f64, u64)],
+) -> Vec<serde_json::Value> {
+    let cuts: Vec<(String, Option<f64>, Option<f64>)> = if family == 1
+        && xmin >= -20.0
+        && xmax >= 8.0
+    {
         vec![
             ("X < 2".into(), None, Some(2.0)),
             ("2 ≤ X < 2.5".into(), Some(2.0), Some(2.5)),
@@ -2957,13 +3168,25 @@ async fn prior_one(Query(q): Query<PriorQ>) -> Result<impl IntoResponse, StatusC
     let p0 = match q.family {
         0 => math::prior::independent_poisson_2d(
             10,
-            q_prior(q.lambda_home.unwrap_or(if milli { 1_400 } else { 1 }), milli),
-            q_prior(q.lambda_away.unwrap_or(if milli { 1_100 } else { 1 }), milli),
+            q_prior(
+                q.lambda_home.unwrap_or(if milli { 1_400 } else { 1 }),
+                milli,
+            ),
+            q_prior(
+                q.lambda_away.unwrap_or(if milli { 1_100 } else { 1 }),
+                milli,
+            ),
         ),
         1 => {
             let xmin = q_prior(q.x_min.unwrap_or(if milli { -2_000 } else { 0 }), milli);
-            let xmax = q_prior(q.x_max.unwrap_or(if milli { 12_000 } else { n as i64 }), milli);
-            let mu = q_prior(q.mu.unwrap_or(if milli { 2_400 } else { n as i64 / 2 }), milli);
+            let xmax = q_prior(
+                q.x_max.unwrap_or(if milli { 12_000 } else { n as i64 }),
+                milli,
+            );
+            let mu = q_prior(
+                q.mu.unwrap_or(if milli { 2_400 } else { n as i64 / 2 }),
+                milli,
+            );
             let sigma = q_prior(q.sigma.unwrap_or(if milli { 350 } else { 2 }), milli);
             if xmax <= xmin || sigma.raw() <= 0 {
                 return Err(StatusCode::BAD_REQUEST);
@@ -2972,7 +3195,10 @@ async fn prior_one(Query(q): Query<PriorQ>) -> Result<impl IntoResponse, StatusC
         }
         2 => {
             let xmin = q_prior(q.x_min.unwrap_or(if milli { 10_000_000 } else { 1 }), milli);
-            let xmax = q_prior(q.x_max.unwrap_or(if milli { 250_000_000 } else { 100 }), milli);
+            let xmax = q_prior(
+                q.x_max.unwrap_or(if milli { 250_000_000 } else { 100 }),
+                milli,
+            );
             let mu = q_prior(q.mu.unwrap_or(if milli { 11_082 } else { 4 }), milli);
             let sigma = q_prior(q.sigma.unwrap_or(if milli { 250 } else { 1 }), milli);
             if xmin.raw() <= 0 || xmax <= xmin || sigma.raw() <= 0 {
@@ -2986,12 +3212,14 @@ async fn prior_one(Query(q): Query<PriorQ>) -> Result<impl IntoResponse, StatusC
             match layout {
                 2 => {
                     let bins = q.bins.unwrap_or(0) as usize;
-                    math::prior::simplex_cell_count(k as u32, bins as u32).ok_or(StatusCode::BAD_REQUEST)?;
+                    math::prior::simplex_cell_count(k as u32, bins as u32)
+                        .ok_or(StatusCode::BAD_REQUEST)?;
                     math::prior::vote_share_simplex(k, bins, &vec![Q64::ONE; k])
                 }
                 1 => {
                     let top = q.top_n.unwrap_or(1) as u32;
-                    let atoms = math::prior::binom(k as u32, top).ok_or(StatusCode::BAD_REQUEST)? as usize;
+                    let atoms =
+                        math::prior::binom(k as u32, top).ok_or(StatusCode::BAD_REQUEST)? as usize;
                     math::uniform_prior(atoms)
                 }
                 _ => math::prior::dirichlet(&vec![Q64::ONE; n.max(2)]),
@@ -3013,7 +3241,9 @@ async fn prior_one(Query(q): Query<PriorQ>) -> Result<impl IntoResponse, StatusC
             warnings.push("σ is wide vs Ω — truncated P0 approaches uniform".into());
         }
         if q.family == 1 && (mu_f - 3.0 * sigma_f < xmin_f || mu_f + 3.0 * sigma_f > xmax_f) {
-            warnings.push("Ω cuts the ~3σ tails; masses are renormalized (θ=0 prices equal this P0)".into());
+            warnings.push(
+                "Ω cuts the ~3σ tails; masses are renormalized (θ=0 prices equal this P0)".into(),
+            );
         }
         if q.family == 1 && n < 32 {
             warnings.push("CPI n_grid 256 is recommended; coarse n lumps interval prices".into());
@@ -3023,8 +3253,14 @@ async fn prior_one(Query(q): Query<PriorQ>) -> Result<impl IntoResponse, StatusC
         }
     }
     if q.family == 0 {
-        let lh = q_as_f64(q_prior(q.lambda_home.unwrap_or(if milli { 1_400 } else { 1 }), milli));
-        let la = q_as_f64(q_prior(q.lambda_away.unwrap_or(if milli { 1_100 } else { 1 }), milli));
+        let lh = q_as_f64(q_prior(
+            q.lambda_home.unwrap_or(if milli { 1_400 } else { 1 }),
+            milli,
+        ));
+        let la = q_as_f64(q_prior(
+            q.lambda_away.unwrap_or(if milli { 1_100 } else { 1 }),
+            milli,
+        ));
         if lh > 6.0 || la > 6.0 {
             warnings.push("λ is high vs k_max=10 — overflow 10+ will hold real mass".into());
         }
@@ -3099,7 +3335,10 @@ async fn committee_one(State(st): State<AppState>) -> Result<impl IntoResponse, 
     })))
 }
 
-async fn compose_tracked(State(st): State<AppState>, Json(mut body): Json<ComposeBody>) -> Result<impl IntoResponse, StatusCode> {
+async fn compose_tracked(
+    State(st): State<AppState>,
+    Json(mut body): Json<ComposeBody>,
+) -> Result<impl IntoResponse, StatusCode> {
     if crate::compose::is_sell_op(&body.op) {
         return Err(StatusCode::FORBIDDEN);
     }
@@ -3157,7 +3396,10 @@ pub fn router_with_pool(store: Arc<MemoryStore>, pool: Option<sqlx::PgPool>) -> 
         .route("/v1/markets/{market}/resolution", get(resolution_one))
         .route("/v1/markets/{market}/evidence", post(put_evidence))
         .route("/v1/markets/{market}/evidence/{hash}", get(get_evidence))
-        .route("/v1/markets/{market}/comments", get(list_comments).post(put_comment))
+        .route(
+            "/v1/markets/{market}/comments",
+            get(list_comments).post(put_comment),
+        )
         .route("/v1/markets/{market}/ws", get(ws_market))
         .route("/v1/owners/{owner}/positions", get(owner_positions))
         .route("/v1/owners/{owner}/vault", get(owner_vault))
@@ -3166,7 +3408,10 @@ pub fn router_with_pool(store: Arc<MemoryStore>, pool: Option<sqlx::PgPool>) -> 
         .route("/v1/listings", post(put_listing))
         .route("/v1/listings/media", post(crate::media::put_listing_media))
         .route("/v1/media/{id}", get(crate::media::get_media))
-        .route("/v1/listings/applications", get(list_applications).post(put_application))
+        .route(
+            "/v1/listings/applications",
+            get(list_applications).post(put_application),
+        )
         .route("/v1/listings/applications/{id}", get(application_one))
         .route("/v1/review", post(review_application))
         .route("/v1/listings/{market}", get(listing_one))
@@ -3211,4 +3456,3 @@ mod lag_tests {
         assert!(heartbeat_stale(&hb));
     }
 }
-

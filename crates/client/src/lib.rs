@@ -1,10 +1,12 @@
 //! Transaction composers. Instruction data is always `anchor_lang::InstructionData`
 //! from the on-chain crates — no second discriminator table.
 
+#![allow(clippy::too_many_arguments)]
+
 use anchor_lang::{AccountDeserialize, InstructionData, ToAccountMetas};
 use solana_sdk::instruction::{AccountMeta, Instruction};
 use solana_sdk::pubkey::Pubkey;
-use solana_sdk::system_program;
+use solana_system_interface::program as system_program;
 
 pub use market;
 pub use math;
@@ -85,8 +87,11 @@ pub fn grid_shard_pda(market: &Pubkey, ix: u8) -> Pubkey {
     if ix == 0 {
         Pubkey::find_program_address(&[market::state::GRID_SEED, market.as_ref()], &market::ID).0
     } else {
-        Pubkey::find_program_address(&[market::state::GRID_SEED, market.as_ref(), &[ix]], &market::ID)
-            .0
+        Pubkey::find_program_address(
+            &[market::state::GRID_SEED, market.as_ref(), &[ix]],
+            &market::ID,
+        )
+        .0
     }
 }
 
@@ -101,7 +106,9 @@ pub fn shard_keys(market: &Pubkey, n: u16) -> Vec<Pubkey> {
         .collect()
 }
 
-pub fn concat_grid_shards(parts: &[market::state::Grid]) -> (Vec<i128>, Vec<i128>, Vec<i128>, i128) {
+pub fn concat_grid_shards(
+    parts: &[market::state::Grid],
+) -> (Vec<i128>, Vec<i128>, Vec<i128>, i128) {
     let mut p0 = Vec::new();
     let mut theta = Vec::new();
     let mut exposure = Vec::new();
@@ -128,17 +135,8 @@ pub fn winning_shard(
     a: i128,
     b: i128,
 ) -> Pubkey {
-    let cell = math::outcome::outcome_cell(
-        family,
-        n as usize,
-        k_max,
-        extra_a,
-        extra_b,
-        kind,
-        a,
-        b,
-    )
-    .unwrap_or(0);
+    let cell = math::outcome::outcome_cell(family, n as usize, k_max, extra_a, extra_b, kind, a, b)
+        .unwrap_or(0);
     grid_shard_pda(&market, grid_shard_ix(n, cell))
 }
 
@@ -238,7 +236,11 @@ pub fn apply_seal(creator: Pubkey, market: Pubkey, extras: &[u8]) -> Instruction
 }
 
 pub fn grid_dump_pda(market: &Pubkey) -> Pubkey {
-    Pubkey::find_program_address(&[market::state::GRID_DUMP_SEED, market.as_ref()], &market::ID).0
+    Pubkey::find_program_address(
+        &[market::state::GRID_DUMP_SEED, market.as_ref()],
+        &market::ID,
+    )
+    .0
 }
 
 pub fn prepare_grid_dump(payer: Pubkey, market: Pubkey) -> Instruction {
@@ -344,7 +346,11 @@ pub fn risk_book(market: &Pubkey) -> Pubkey {
 }
 
 pub fn session_pda(owner: &Pubkey) -> Pubkey {
-    Pubkey::find_program_address(&[market::session::SESSION_SEED, owner.as_ref()], &market::ID).0
+    Pubkey::find_program_address(
+        &[market::session::SESSION_SEED, owner.as_ref()],
+        &market::ID,
+    )
+    .0
 }
 
 pub fn session_token_program_id() -> Pubkey {
@@ -646,7 +652,7 @@ pub fn create_session_token_v2(
 ) -> Instruction {
     let session_token = session_token_v2_pda(&authority, &session_signer);
     let mut data = vec![223u8, 233, 108, 7, 65, 194, 235, 38]; // global:create_session_v2
-    // Option<bool> top_up, Option<i64> valid_until, Option<u64> lamports
+                                                               // Option<bool> top_up, Option<i64> valid_until, Option<u64> lamports
     data.push(1);
     data.push(u8::from(top_up));
     data.push(1);
@@ -667,7 +673,11 @@ pub fn create_session_token_v2(
 }
 
 /// Revoke MagicBlock SessionTokenV2. Anyone may call once expired; authority must sign while live.
-pub fn revoke_session_token_v2(authority: Pubkey, session_signer: Pubkey, fee_payer: Pubkey) -> Instruction {
+pub fn revoke_session_token_v2(
+    authority: Pubkey,
+    session_signer: Pubkey,
+    fee_payer: Pubkey,
+) -> Instruction {
     let session_token = session_token_v2_pda(&authority, &session_signer);
     Instruction {
         program_id: session_token_program_id(),
@@ -734,7 +744,12 @@ pub fn set_roster(authority: Pubkey, members: Vec<Pubkey>, m: u8) -> Instruction
     }
 }
 
-pub fn create_gaussian(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market::state::IntervalArgs) -> Instruction {
+pub fn create_gaussian(
+    creator: Pubkey,
+    id_hash: [u8; 32],
+    n: u16,
+    args: market::state::IntervalArgs,
+) -> Instruction {
     Instruction {
         program_id: market::ID,
         accounts: create_board_accounts(creator, id_hash).to_account_metas(None),
@@ -742,7 +757,12 @@ pub fn create_gaussian(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market:
     }
 }
 
-pub fn create_lognormal(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market::state::IntervalArgs) -> Instruction {
+pub fn create_lognormal(
+    creator: Pubkey,
+    id_hash: [u8; 32],
+    n: u16,
+    args: market::state::IntervalArgs,
+) -> Instruction {
     Instruction {
         program_id: market::ID,
         accounts: create_board_accounts(creator, id_hash).to_account_metas(None),
@@ -750,7 +770,12 @@ pub fn create_lognormal(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market
     }
 }
 
-pub fn create_dirichlet(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market::state::DirichletArgs) -> Instruction {
+pub fn create_dirichlet(
+    creator: Pubkey,
+    id_hash: [u8; 32],
+    n: u16,
+    args: market::state::DirichletArgs,
+) -> Instruction {
     Instruction {
         program_id: market::ID,
         accounts: create_board_accounts(creator, id_hash).to_account_metas(None),
@@ -758,7 +783,12 @@ pub fn create_dirichlet(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market
     }
 }
 
-pub fn create_bernoulli(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market::state::BernoulliArgs) -> Instruction {
+pub fn create_bernoulli(
+    creator: Pubkey,
+    id_hash: [u8; 32],
+    n: u16,
+    args: market::state::BernoulliArgs,
+) -> Instruction {
     Instruction {
         program_id: market::ID,
         accounts: create_board_accounts(creator, id_hash).to_account_metas(None),
@@ -817,7 +847,12 @@ pub fn grid_space(n: u16) -> usize {
     market::state::Grid::space(n as usize)
 }
 
-pub fn create_skellam(creator: Pubkey, id_hash: [u8; 32], n: u16, args: market::state::SkellamArgs) -> Instruction {
+pub fn create_skellam(
+    creator: Pubkey,
+    id_hash: [u8; 32],
+    n: u16,
+    args: market::state::SkellamArgs,
+) -> Instruction {
     Instruction {
         program_id: market::ID,
         accounts: create_board_accounts(creator, id_hash).to_account_metas(None),
@@ -855,12 +890,28 @@ pub fn pack_local_usdc_mint(mint_authority: &Pubkey) -> Vec<u8> {
     data
 }
 
-pub fn buy_set(owner: Pubkey, market: Pubkey, set_mask: Vec<u8>, q_raw: i128, nonce: u64) -> Instruction {
-    trade_set(owner, owner, None, market, set_mask, q_raw, nonce, true, false)
+pub fn buy_set(
+    owner: Pubkey,
+    market: Pubkey,
+    set_mask: Vec<u8>,
+    q_raw: i128,
+    nonce: u64,
+) -> Instruction {
+    trade_set(
+        owner, owner, None, market, set_mask, q_raw, nonce, true, false,
+    )
 }
 
-pub fn buy_set_er(owner: Pubkey, market: Pubkey, set_mask: Vec<u8>, q_raw: i128, nonce: u64) -> Instruction {
-    trade_set(owner, owner, None, market, set_mask, q_raw, nonce, true, true)
+pub fn buy_set_er(
+    owner: Pubkey,
+    market: Pubkey,
+    set_mask: Vec<u8>,
+    q_raw: i128,
+    nonce: u64,
+) -> Instruction {
+    trade_set(
+        owner, owner, None, market, set_mask, q_raw, nonce, true, true,
+    )
 }
 
 pub fn buy_set_session(
@@ -871,7 +922,17 @@ pub fn buy_set_session(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_set(owner, trader, Some(session_pda(&owner)), market, set_mask, q_raw, nonce, true, false)
+    trade_set(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        set_mask,
+        q_raw,
+        nonce,
+        true,
+        false,
+    )
 }
 
 pub fn buy_set_session_er(
@@ -882,15 +943,41 @@ pub fn buy_set_session_er(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_set(owner, trader, Some(session_pda(&owner)), market, set_mask, q_raw, nonce, true, true)
+    trade_set(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        set_mask,
+        q_raw,
+        nonce,
+        true,
+        true,
+    )
 }
 
-pub fn sell_set(owner: Pubkey, market: Pubkey, set_mask: Vec<u8>, q_raw: i128, nonce: u64) -> Instruction {
-    trade_set(owner, owner, None, market, set_mask, q_raw, nonce, false, false)
+pub fn sell_set(
+    owner: Pubkey,
+    market: Pubkey,
+    set_mask: Vec<u8>,
+    q_raw: i128,
+    nonce: u64,
+) -> Instruction {
+    trade_set(
+        owner, owner, None, market, set_mask, q_raw, nonce, false, false,
+    )
 }
 
-pub fn sell_set_er(owner: Pubkey, market: Pubkey, set_mask: Vec<u8>, q_raw: i128, nonce: u64) -> Instruction {
-    trade_set(owner, owner, None, market, set_mask, q_raw, nonce, false, true)
+pub fn sell_set_er(
+    owner: Pubkey,
+    market: Pubkey,
+    set_mask: Vec<u8>,
+    q_raw: i128,
+    nonce: u64,
+) -> Instruction {
+    trade_set(
+        owner, owner, None, market, set_mask, q_raw, nonce, false, true,
+    )
 }
 
 pub fn sell_set_session(
@@ -901,7 +988,17 @@ pub fn sell_set_session(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_set(owner, trader, Some(session_pda(&owner)), market, set_mask, q_raw, nonce, false, false)
+    trade_set(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        set_mask,
+        q_raw,
+        nonce,
+        false,
+        false,
+    )
 }
 
 pub fn sell_set_session_er(
@@ -912,7 +1009,17 @@ pub fn sell_set_session_er(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_set(owner, trader, Some(session_pda(&owner)), market, set_mask, q_raw, nonce, false, true)
+    trade_set(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        set_mask,
+        q_raw,
+        nonce,
+        false,
+        true,
+    )
 }
 
 fn mark_writable(accounts: &mut [AccountMeta], keys: &[Pubkey]) {
@@ -963,9 +1070,19 @@ fn trade_set(
         program_id: market::ID,
         accounts,
         data: if is_buy {
-            market::instruction::BuySet { set_mask, q_raw, nonce }.data()
+            market::instruction::BuySet {
+                set_mask,
+                q_raw,
+                nonce,
+            }
+            .data()
         } else {
-            market::instruction::SellSet { set_mask, q_raw, nonce }.data()
+            market::instruction::SellSet {
+                set_mask,
+                q_raw,
+                nonce,
+            }
+            .data()
         },
     }
 }
@@ -1070,20 +1187,60 @@ pub fn fill_set_ixs(
     let mut out = Vec::new();
     let (head, tail) = extras.split_at(extras.len().min(WIDE_BATCH));
     out.push(trade_wide(
-        owner, trader, session, market, set_mask.clone(), q_raw, nonce, is_buy, on_er, head, 0,
+        owner,
+        trader,
+        session,
+        market,
+        set_mask.clone(),
+        q_raw,
+        nonce,
+        is_buy,
+        on_er,
+        head,
+        0,
     ));
     for chunk in tail.chunks(WIDE_BATCH) {
         out.push(trade_wide(
-            owner, trader, session, market, set_mask.clone(), q_raw, nonce, is_buy, on_er, chunk, 1,
+            owner,
+            trader,
+            session,
+            market,
+            set_mask.clone(),
+            q_raw,
+            nonce,
+            is_buy,
+            on_er,
+            chunk,
+            1,
         ));
     }
     for chunk in extras.chunks(WIDE_BATCH) {
         out.push(trade_wide(
-            owner, trader, session, market, set_mask.clone(), q_raw, nonce, is_buy, on_er, chunk, 2,
+            owner,
+            trader,
+            session,
+            market,
+            set_mask.clone(),
+            q_raw,
+            nonce,
+            is_buy,
+            on_er,
+            chunk,
+            2,
         ));
     }
     out.push(trade_wide(
-        owner, trader, session, market, set_mask, q_raw, nonce, is_buy, on_er, &[], 3,
+        owner,
+        trader,
+        session,
+        market,
+        set_mask,
+        q_raw,
+        nonce,
+        is_buy,
+        on_er,
+        &[],
+        3,
     ));
     out
 }
@@ -1104,7 +1261,12 @@ pub fn open_seat(trader: Pubkey, owner: Pubkey, market: Pubkey, set_hash: [u8; 3
     }
 }
 
-pub fn delegate_seat(trader: Pubkey, owner: Pubkey, market: Pubkey, set_hash: [u8; 32]) -> Instruction {
+pub fn delegate_seat(
+    trader: Pubkey,
+    owner: Pubkey,
+    market: Pubkey,
+    set_hash: [u8; 32],
+) -> Instruction {
     let position = position_pda(&market, &owner, &set_hash);
     let nonce_acc = nonce_pda(&owner, &market);
     let mut accounts = market::accounts::DelegateSeat {
@@ -1133,7 +1295,12 @@ pub fn delegate_seat(trader: Pubkey, owner: Pubkey, market: Pubkey, set_hash: [u
     }
 }
 
-pub fn commit_seat(trader: Pubkey, owner: Pubkey, market: Pubkey, set_hash: [u8; 32]) -> Instruction {
+pub fn commit_seat(
+    trader: Pubkey,
+    owner: Pubkey,
+    market: Pubkey,
+    set_hash: [u8; 32],
+) -> Instruction {
     Instruction {
         program_id: market::ID,
         accounts: market::accounts::CommitSeat {
@@ -1202,7 +1369,10 @@ pub fn undelegate_seats(
     .to_account_metas(None);
     for (owner, set_hash) in seats {
         metas.push(AccountMeta::new_readonly(*owner, false));
-        metas.push(AccountMeta::new(position_pda(&market, owner, set_hash), false));
+        metas.push(AccountMeta::new(
+            position_pda(&market, owner, set_hash),
+            false,
+        ));
         metas.push(AccountMeta::new(nonce_pda(owner, &market), false));
         metas.push(AccountMeta::new(user_vault(owner), false));
         metas.push(AccountMeta::new(session_pda(owner), false));
@@ -1214,7 +1384,12 @@ pub fn undelegate_seats(
     }
 }
 
-pub fn sync_vault(trader: Pubkey, owner: Pubkey, market: Pubkey, set_hash: [u8; 32]) -> Instruction {
+pub fn sync_vault(
+    trader: Pubkey,
+    owner: Pubkey,
+    market: Pubkey,
+    set_hash: [u8; 32],
+) -> Instruction {
     sync_vault_ex(trader, owner, market, Pubkey::default(), set_hash)
 }
 
@@ -1271,7 +1446,12 @@ pub fn halt(authority: Pubkey, market: Pubkey) -> Instruction {
 
 /// `extra_shards`: non-zero grid shards needed when reverting a dirty wide fill.
 pub fn halt_ex(authority: Pubkey, market: Pubkey, extra_shards: &[Pubkey]) -> Instruction {
-    wide_book_ix(authority, market, extra_shards, market::instruction::Halt {}.data())
+    wide_book_ix(
+        authority,
+        market,
+        extra_shards,
+        market::instruction::Halt {}.data(),
+    )
 }
 
 pub fn wide_cancel(authority: Pubkey, market: Pubkey, extra_shards: &[Pubkey]) -> Instruction {
@@ -1302,8 +1482,11 @@ pub fn prepare_delegate_buffer(payer: Pubkey, source: Pubkey) -> Instruction {
 }
 
 fn delegation_record_pda(delegated: &Pubkey) -> Pubkey {
-    Pubkey::find_program_address(&[b"delegation", delegated.as_ref()], &market::DELEGATION_PROGRAM_ID)
-        .0
+    Pubkey::find_program_address(
+        &[b"delegation", delegated.as_ref()],
+        &market::DELEGATION_PROGRAM_ID,
+    )
+    .0
 }
 
 fn delegation_metadata_pda(delegated: &Pubkey) -> Pubkey {
@@ -1387,6 +1570,7 @@ pub fn commit_book(authority: Pubkey, market: Pubkey, trades_root: [u8; 32]) -> 
             market,
             grid: grid_pda(&market),
             committee: committee_pda(),
+            protocol: protocol_pda(),
             magic_program: market::MAGIC_PROGRAM_ID,
             magic_context: market::MAGIC_CONTEXT_ID,
         }
@@ -1403,6 +1587,7 @@ pub fn undelegate_book(authority: Pubkey, market: Pubkey) -> Instruction {
             market,
             grid: grid_pda(&market),
             committee: committee_pda(),
+            protocol: protocol_pda(),
             magic_program: market::MAGIC_PROGRAM_ID,
             magic_context: market::MAGIC_CONTEXT_ID,
         }
@@ -1449,7 +1634,12 @@ pub fn resolve_open(payer: Pubkey, market: Pubkey) -> Instruction {
     }
 }
 
-pub fn submit_result(reporter: Pubkey, market: Pubkey, outcome: resolution::Outcome, evidence_hash: [u8; 32]) -> Instruction {
+pub fn submit_result(
+    reporter: Pubkey,
+    market: Pubkey,
+    outcome: resolution::Outcome,
+    evidence_hash: [u8; 32],
+) -> Instruction {
     Instruction {
         program_id: resolution::ID,
         accounts: resolution::accounts::SubmitRecord {
@@ -1504,8 +1694,16 @@ pub fn begin_settle_on(
         grid,
         record: record_pda(&market),
         risk_book: risk_book(&market),
-        pool: if include_pool { Some(adjust_pool()) } else { None },
-        tap: if include_pool { Some(board_tap(&market)) } else { None },
+        pool: if include_pool {
+            Some(adjust_pool())
+        } else {
+            None
+        },
+        tap: if include_pool {
+            Some(board_tap(&market))
+        } else {
+            None
+        },
     }
     .to_account_metas(None);
     metas.retain(|m| m.pubkey != Pubkey::default());
@@ -1582,10 +1780,14 @@ pub fn risk_quote(
     premium: u64,
     profit_share_bps: u16,
 ) -> Instruction {
-    let (layer, _) = Pubkey::find_program_address(&[risk::LAYER_SEED, market.as_ref(), &[layer_id]], &risk::ID);
-    let (quote, _) =
-        Pubkey::find_program_address(&[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]], &risk::ID);
-    let (seat, _) = Pubkey::find_program_address(&[risk::SEAT_SEED, market.as_ref(), lp.as_ref()], &risk::ID);
+    let (layer, _) =
+        Pubkey::find_program_address(&[risk::LAYER_SEED, market.as_ref(), &[layer_id]], &risk::ID);
+    let (quote, _) = Pubkey::find_program_address(
+        &[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]],
+        &risk::ID,
+    );
+    let (seat, _) =
+        Pubkey::find_program_address(&[risk::SEAT_SEED, market.as_ref(), lp.as_ref()], &risk::ID);
     let (vault_auth, _) = Pubkey::find_program_address(&[risk::VAULT_AUTH_SEED], &risk::ID);
     Instruction {
         program_id: risk::ID,
@@ -1613,10 +1815,14 @@ pub fn risk_quote(
 }
 
 pub fn fill_next(market: Pubkey, lp: Pubkey, layer_id: u8) -> Instruction {
-    let (layer, _) = Pubkey::find_program_address(&[risk::LAYER_SEED, market.as_ref(), &[layer_id]], &risk::ID);
-    let (quote, _) =
-        Pubkey::find_program_address(&[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]], &risk::ID);
-    let (seat, _) = Pubkey::find_program_address(&[risk::SEAT_SEED, market.as_ref(), lp.as_ref()], &risk::ID);
+    let (layer, _) =
+        Pubkey::find_program_address(&[risk::LAYER_SEED, market.as_ref(), &[layer_id]], &risk::ID);
+    let (quote, _) = Pubkey::find_program_address(
+        &[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]],
+        &risk::ID,
+    );
+    let (seat, _) =
+        Pubkey::find_program_address(&[risk::SEAT_SEED, market.as_ref(), lp.as_ref()], &risk::ID);
     Instruction {
         program_id: risk::ID,
         accounts: risk::accounts::FillNext {
@@ -1632,9 +1838,12 @@ pub fn fill_next(market: Pubkey, lp: Pubkey, layer_id: u8) -> Instruction {
 }
 
 pub fn cancel_unfilled(lp: Pubkey, market: Pubkey, layer_id: u8) -> Instruction {
-    let (layer, _) = Pubkey::find_program_address(&[risk::LAYER_SEED, market.as_ref(), &[layer_id]], &risk::ID);
-    let (quote, _) =
-        Pubkey::find_program_address(&[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]], &risk::ID);
+    let (layer, _) =
+        Pubkey::find_program_address(&[risk::LAYER_SEED, market.as_ref(), &[layer_id]], &risk::ID);
+    let (quote, _) = Pubkey::find_program_address(
+        &[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]],
+        &risk::ID,
+    );
     let (vault_auth, _) = Pubkey::find_program_address(&[risk::VAULT_AUTH_SEED], &risk::ID);
     Instruction {
         program_id: risk::ID,
@@ -1643,7 +1852,11 @@ pub fn cancel_unfilled(lp: Pubkey, market: Pubkey, layer_id: u8) -> Instruction 
             market,
             quote,
             book: Pubkey::find_program_address(&[risk::BOOK_SEED, market.as_ref()], &risk::ID).0,
-            seat: Pubkey::find_program_address(&[risk::SEAT_SEED, market.as_ref(), lp.as_ref()], &risk::ID).0,
+            seat: Pubkey::find_program_address(
+                &[risk::SEAT_SEED, market.as_ref(), lp.as_ref()],
+                &risk::ID,
+            )
+            .0,
             layer,
             vault_auth,
             user_vault: user_vault(&lp),
@@ -1671,7 +1884,12 @@ pub fn challenge(reporter: Pubkey, market: Pubkey, outcome: resolution::Outcome)
 pub fn vote(voter: Pubkey, market: Pubkey, for_challenge: bool, extensions: u8) -> Instruction {
     let record = record_pda(&market);
     let (ballot, _) = Pubkey::find_program_address(
-        &[resolution::VOTE_SEED, record.as_ref(), voter.as_ref(), &[extensions]],
+        &[
+            resolution::VOTE_SEED,
+            record.as_ref(),
+            voter.as_ref(),
+            &[extensions],
+        ],
         &resolution::ID,
     );
     Instruction {
@@ -1704,8 +1922,11 @@ pub fn layer_pda(market: &Pubkey, layer_id: u8) -> Pubkey {
 }
 
 pub fn quote_pda(market: &Pubkey, lp: &Pubkey, layer_id: u8) -> Pubkey {
-    Pubkey::find_program_address(&[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]], &risk::ID)
-        .0
+    Pubkey::find_program_address(
+        &[risk::QUOTE_SEED, market.as_ref(), lp.as_ref(), &[layer_id]],
+        &risk::ID,
+    )
+    .0
 }
 
 pub fn decode_quote(data: &[u8]) -> Result<risk::Quote, String> {
@@ -1845,7 +2066,9 @@ pub fn buy_skellam_set(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, owner, None, market, kind, a, b, q_raw, nonce, true, false)
+    trade_skellam(
+        owner, owner, None, market, kind, a, b, q_raw, nonce, true, false,
+    )
 }
 
 pub fn buy_skellam_set_er(
@@ -1857,7 +2080,9 @@ pub fn buy_skellam_set_er(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, owner, None, market, kind, a, b, q_raw, nonce, true, true)
+    trade_skellam(
+        owner, owner, None, market, kind, a, b, q_raw, nonce, true, true,
+    )
 }
 
 pub fn buy_skellam_set_session(
@@ -1870,7 +2095,19 @@ pub fn buy_skellam_set_session(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, trader, Some(session_pda(&owner)), market, kind, a, b, q_raw, nonce, true, false)
+    trade_skellam(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        kind,
+        a,
+        b,
+        q_raw,
+        nonce,
+        true,
+        false,
+    )
 }
 
 pub fn buy_skellam_set_session_er(
@@ -1883,7 +2120,19 @@ pub fn buy_skellam_set_session_er(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, trader, Some(session_pda(&owner)), market, kind, a, b, q_raw, nonce, true, true)
+    trade_skellam(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        kind,
+        a,
+        b,
+        q_raw,
+        nonce,
+        true,
+        true,
+    )
 }
 
 pub fn sell_skellam_set(
@@ -1895,7 +2144,9 @@ pub fn sell_skellam_set(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, owner, None, market, kind, a, b, q_raw, nonce, false, false)
+    trade_skellam(
+        owner, owner, None, market, kind, a, b, q_raw, nonce, false, false,
+    )
 }
 
 pub fn sell_skellam_set_er(
@@ -1907,7 +2158,9 @@ pub fn sell_skellam_set_er(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, owner, None, market, kind, a, b, q_raw, nonce, false, true)
+    trade_skellam(
+        owner, owner, None, market, kind, a, b, q_raw, nonce, false, true,
+    )
 }
 
 pub fn sell_skellam_set_session(
@@ -1920,7 +2173,19 @@ pub fn sell_skellam_set_session(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, trader, Some(session_pda(&owner)), market, kind, a, b, q_raw, nonce, false, false)
+    trade_skellam(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        kind,
+        a,
+        b,
+        q_raw,
+        nonce,
+        false,
+        false,
+    )
 }
 
 pub fn sell_skellam_set_session_er(
@@ -1933,7 +2198,19 @@ pub fn sell_skellam_set_session_er(
     q_raw: i128,
     nonce: u64,
 ) -> Instruction {
-    trade_skellam(owner, trader, Some(session_pda(&owner)), market, kind, a, b, q_raw, nonce, false, true)
+    trade_skellam(
+        owner,
+        trader,
+        Some(session_pda(&owner)),
+        market,
+        kind,
+        a,
+        b,
+        q_raw,
+        nonce,
+        false,
+        true,
+    )
 }
 
 fn trade_skellam(
@@ -2198,7 +2475,12 @@ pub fn claim_fees(platform: Pubkey, market: Pubkey) -> Instruction {
     }
 }
 
-pub fn refund_position(payer: Pubkey, market: Pubkey, owner: Pubkey, position: Pubkey) -> Instruction {
+pub fn refund_position(
+    payer: Pubkey,
+    market: Pubkey,
+    owner: Pubkey,
+    position: Pubkey,
+) -> Instruction {
     Instruction {
         program_id: vault::ID,
         accounts: vault::accounts::RefundPosition {
@@ -2224,17 +2506,21 @@ mod tests {
         // SHARD_CELLS=16 → 64 shards, extras = 63. WIDE_BATCH=8 → begin + 7 accum + 8 apply + finish.
         assert_eq!(mask_extra_ixs(1024, &mask).len(), 63);
         assert!(needs_wide_fill(1024, &mask));
-        assert_eq!(fill_set_ixs(
-            Pubkey::new_unique(),
-            Pubkey::new_unique(),
-            None,
-            Pubkey::new_unique(),
-            mask,
-            1,
-            1,
-            true,
-            false,
-        ).len(), 1 + 7 + 8 + 1);
+        assert_eq!(
+            fill_set_ixs(
+                Pubkey::new_unique(),
+                Pubkey::new_unique(),
+                None,
+                Pubkey::new_unique(),
+                mask,
+                1,
+                1,
+                true,
+                false,
+            )
+            .len(),
+            1 + 7 + 8 + 1
+        );
     }
 
     #[test]
@@ -2242,17 +2528,21 @@ mod tests {
         let mask = vec![0xffu8; 32];
         assert_eq!(mask_extra_ixs(256, &mask).len(), 15);
         assert!(!needs_wide_fill(256, &mask));
-        assert_eq!(fill_set_ixs(
-            Pubkey::new_unique(),
-            Pubkey::new_unique(),
-            None,
-            Pubkey::new_unique(),
-            mask,
-            1,
-            1,
-            true,
-            false,
-        ).len(), 1);
+        assert_eq!(
+            fill_set_ixs(
+                Pubkey::new_unique(),
+                Pubkey::new_unique(),
+                None,
+                Pubkey::new_unique(),
+                mask,
+                1,
+                1,
+                true,
+                false,
+            )
+            .len(),
+            1
+        );
     }
 
     #[test]

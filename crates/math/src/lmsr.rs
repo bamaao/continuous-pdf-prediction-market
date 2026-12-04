@@ -28,7 +28,10 @@ impl LmsrState {
     pub fn new(beta: Q64, p0: Vec<Q64>) -> Self {
         let n = p0.len();
         assert!(n > 0, "empty grid");
-        let z = p0.iter().copied().fold(Q64::ZERO, |a, p| a.saturating_add(p));
+        let z = p0
+            .iter()
+            .copied()
+            .fold(Q64::ZERO, |a, p| a.saturating_add(p));
         Self {
             beta,
             weights: p0.clone(),
@@ -42,8 +45,13 @@ impl LmsrState {
     pub fn from_vecs(beta: Q64, p0: Vec<Q64>, theta: Vec<Q64>, exposure: Vec<Q64>) -> Self {
         assert_eq!(p0.len(), theta.len());
         assert_eq!(p0.len(), exposure.len());
-        let weights: Vec<Q64> = (0..p0.len()).map(|i| weight(p0[i], theta[i], beta)).collect();
-        let z = weights.iter().copied().fold(Q64::ZERO, |a, w| a.saturating_add(w));
+        let weights: Vec<Q64> = (0..p0.len())
+            .map(|i| weight(p0[i], theta[i], beta))
+            .collect();
+        let z = weights
+            .iter()
+            .copied()
+            .fold(Q64::ZERO, |a, w| a.saturating_add(w));
         Self {
             beta,
             p0,
@@ -139,8 +147,8 @@ pub fn interval_prob(state: &LmsrState, in_set: &[bool]) -> Q64 {
     assert_eq!(in_set.len(), state.n());
     if state.cache_live() {
         let mut num = Q64::ZERO;
-        for i in 0..state.n() {
-            if in_set[i] {
+        for (i, inside) in in_set.iter().enumerate() {
+            if *inside {
                 num = num.saturating_add(state.weights[i]);
             }
         }
@@ -148,10 +156,10 @@ pub fn interval_prob(state: &LmsrState, in_set: &[bool]) -> Q64 {
     }
     let mut z = Q64::ZERO;
     let mut num = Q64::ZERO;
-    for i in 0..state.n() {
+    for (i, inside) in in_set.iter().enumerate() {
         let w = weight(state.p0[i], state.theta[i], state.beta);
         z = z.saturating_add(w);
-        if in_set[i] {
+        if *inside {
             num = num.saturating_add(w);
         }
     }
@@ -235,11 +243,14 @@ pub fn lmsr_update(state: &mut LmsrState, in_set: &[bool], q: Q64) -> Option<Q64
     let cost = buy_cost(state, in_set, q)?;
     let e = q.checked_div(state.beta)?.try_exp()?;
     let live = state.cache_live();
-    for i in 0..state.n() {
-        if in_set[i] {
+    for (i, inside) in in_set.iter().enumerate() {
+        if *inside {
             if live {
                 let w_new = state.weights[i].saturating_mul(e);
-                state.z = state.z.saturating_sub(state.weights[i]).saturating_add(w_new);
+                state.z = state
+                    .z
+                    .saturating_sub(state.weights[i])
+                    .saturating_add(w_new);
                 state.weights[i] = w_new;
             }
             state.theta[i] = state.theta[i].saturating_add(q);
@@ -352,8 +363,14 @@ mod tests {
             let start = k % 8;
             lmsr_update(&mut s, &mask(8, start, start + 1), Q64::from_ratio(1, 5)).unwrap();
         }
-        let rebuilt = LmsrState::from_vecs(s.beta, s.p0.clone(), s.theta.clone(), s.exposure.clone());
-        assert!(s.z.approx_eq(rebuilt.z, 1 << 40), "z {} vs {}", s.z.raw(), rebuilt.z.raw());
+        let rebuilt =
+            LmsrState::from_vecs(s.beta, s.p0.clone(), s.theta.clone(), s.exposure.clone());
+        assert!(
+            s.z.approx_eq(rebuilt.z, 1 << 40),
+            "z {} vs {}",
+            s.z.raw(),
+            rebuilt.z.raw()
+        );
         for i in 0..8 {
             assert!(
                 s.weights[i].approx_eq(rebuilt.weights[i], 1 << 40),

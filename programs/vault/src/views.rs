@@ -232,7 +232,10 @@ impl Layer {
     pub const SIZE: usize = 8 + core::mem::size_of::<Self>();
 
     pub fn from_account(data: &[u8]) -> Result<&Self> {
-        require!(data.len() >= Self::SIZE, ErrorCode::AccountDidNotDeserialize);
+        require!(
+            data.len() >= Self::SIZE,
+            ErrorCode::AccountDidNotDeserialize
+        );
         bytemuck::try_from_bytes(&data[8..Self::SIZE])
             .map_err(|_| error!(ErrorCode::AccountDidNotDeserialize))
     }

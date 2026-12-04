@@ -7,8 +7,8 @@ use solana_sdk::clock::Clock;
 use solana_sdk::instruction::Instruction;
 use solana_sdk::pubkey::Pubkey;
 use solana_sdk::signature::{Keypair, Signer};
-use solana_sdk::system_instruction;
 use solana_sdk::transaction::Transaction;
+use solana_system_interface::instruction as system_instruction;
 
 fn q(n: i64) -> i128 {
     Q64::from_int(n).raw()
@@ -49,7 +49,16 @@ async fn start() -> (ProgramTestContext, Keypair) {
 }
 
 async fn air_drop(ctx: &mut ProgramTestContext, to: &Pubkey, lamports: u64) {
-    send(ctx, vec![system_instruction::transfer(&ctx.payer.pubkey(), to, lamports)], &[]).await;
+    send(
+        ctx,
+        vec![system_instruction::transfer(
+            &ctx.payer.pubkey(),
+            to,
+            lamports,
+        )],
+        &[],
+    )
+    .await;
 }
 
 async fn set_time(ctx: &mut ProgramTestContext, ts: i64) {
@@ -67,13 +76,20 @@ async fn send(ctx: &mut ProgramTestContext, ixs: Vec<Instruction>, extra: &[&Key
     ctx.banks_client.process_transaction(tx).await.unwrap();
 }
 
-async fn send_err(ctx: &mut ProgramTestContext, ixs: Vec<Instruction>, extra: &[&Keypair]) -> String {
+async fn send_err(
+    ctx: &mut ProgramTestContext,
+    ixs: Vec<Instruction>,
+    extra: &[&Keypair],
+) -> String {
     let payer = ctx.payer.insecure_clone();
     let blockhash = ctx.banks_client.get_latest_blockhash().await.unwrap();
     let mut signers: Vec<&Keypair> = vec![&payer];
     signers.extend_from_slice(extra);
     let tx = Transaction::new_signed_with_payer(&ixs, Some(&payer.pubkey()), &signers, blockhash);
-    format!("{:?}", ctx.banks_client.process_transaction(tx).await.unwrap_err())
+    format!(
+        "{:?}",
+        ctx.banks_client.process_transaction(tx).await.unwrap_err()
+    )
 }
 
 fn sells_closed(msg: &str) {
@@ -118,7 +134,12 @@ fn create_common(owner: Pubkey, id_hash: [u8; 32], n: u16) -> market::state::Cre
     }
 }
 
-async fn fund_owner(ctx: &mut ProgramTestContext, mint_auth: &Keypair, owner: &Keypair, session: &Keypair) {
+async fn fund_owner(
+    ctx: &mut ProgramTestContext,
+    mint_auth: &Keypair,
+    owner: &Keypair,
+    session: &Keypair,
+) {
     air_drop(ctx, &owner.pubkey(), 10_000_000_000).await;
     air_drop(ctx, &session.pubkey(), 10_000_000_000).await;
     let dest = ata(&owner.pubkey());
@@ -160,6 +181,7 @@ async fn fund_owner(ctx: &mut ProgramTestContext, mint_auth: &Keypair, owner: &K
                 committee_bond: 1,
                 tap_cap_max: 0,
                 alpha_r_bps: 7_000,
+                keeper: owner.pubkey(),
             },
         )],
         &[owner],
@@ -167,7 +189,11 @@ async fn fund_owner(ctx: &mut ProgramTestContext, mint_auth: &Keypair, owner: &K
     .await;
     send(
         ctx,
-        vec![client::init_committee(owner.pubkey(), vec![owner.pubkey()], 1)],
+        vec![client::init_committee(
+            owner.pubkey(),
+            vec![owner.pubkey()],
+            1,
+        )],
         &[owner],
     )
     .await;
@@ -224,8 +250,18 @@ async fn finish_grid(ctx: &mut ProgramTestContext, owner: &Keypair, market: Pubk
         )
         .await;
     }
-    send(ctx, vec![client::write_grid_mass(owner.pubkey(), market)], &[owner]).await;
-    send(ctx, vec![client::seal_grid_n(owner.pubkey(), market, n)], &[owner]).await;
+    send(
+        ctx,
+        vec![client::write_grid_mass(owner.pubkey(), market)],
+        &[owner],
+    )
+    .await;
+    send(
+        ctx,
+        vec![client::seal_grid_n(owner.pubkey(), market, n)],
+        &[owner],
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -240,7 +276,7 @@ async fn session_token_v2_then_buy_set() {
     let id_hash = market::ids::interval(1, &topic, &tag);
     let market_pda = client::market_pda(&id_hash);
     let args = market::state::IntervalArgs {
-        common: create_common(owner.pubkey(), id_hash, 8),
+        common: create_common(owner.pubkey(), id_hash, 32),
         topic,
         tag,
         x_min: q(0),
@@ -250,14 +286,19 @@ async fn session_token_v2_then_buy_set() {
     };
     send(
         &mut ctx,
-        vec![client::create_gaussian(owner.pubkey(), id_hash, 8, args)],
+        vec![client::create_gaussian(owner.pubkey(), id_hash, 32, args)],
         &[&owner],
     )
     .await;
-    send(&mut ctx, vec![client::fund_cm(owner.pubkey(), market_pda, 0)], &[&owner]).await;
+    send(
+        &mut ctx,
+        vec![client::fund_cm(owner.pubkey(), market_pda, 0)],
+        &[&owner],
+    )
+    .await;
     open_both_sessions(&mut ctx, &owner, &session, market_pda).await;
 
-    let mask = vec![0b0000_0001];
+    let mask = vec![0b0000_0001, 0, 0, 0];
     send(
         &mut ctx,
         vec![client::buy_set_session(
@@ -273,7 +314,13 @@ async fn session_token_v2_then_buy_set() {
     .await;
 
     let pos = client::position_pda(&market_pda, &owner.pubkey(), &market::ids::set_hash(&mask));
-    let data = ctx.banks_client.get_account(pos).await.unwrap().unwrap().data;
+    let data = ctx
+        .banks_client
+        .get_account(pos)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
     let decoded = client::decode_position(&data).expect("position");
     assert!(decoded.q > 0, "session fill must credit shares");
 }
@@ -290,7 +337,7 @@ async fn session_token_v2_then_sell_set() {
     let id_hash = market::ids::interval(1, &topic, &tag);
     let market_pda = client::market_pda(&id_hash);
     let args = market::state::IntervalArgs {
-        common: create_common(owner.pubkey(), id_hash, 8),
+        common: create_common(owner.pubkey(), id_hash, 32),
         topic,
         tag,
         x_min: q(0),
@@ -300,14 +347,19 @@ async fn session_token_v2_then_sell_set() {
     };
     send(
         &mut ctx,
-        vec![client::create_gaussian(owner.pubkey(), id_hash, 8, args)],
+        vec![client::create_gaussian(owner.pubkey(), id_hash, 32, args)],
         &[&owner],
     )
     .await;
-    send(&mut ctx, vec![client::fund_cm(owner.pubkey(), market_pda, 0)], &[&owner]).await;
+    send(
+        &mut ctx,
+        vec![client::fund_cm(owner.pubkey(), market_pda, 0)],
+        &[&owner],
+    )
+    .await;
     open_both_sessions(&mut ctx, &owner, &session, market_pda).await;
 
-    let mask = vec![0b0000_0001];
+    let mask = vec![0b0000_0001, 0, 0, 0];
     send(
         &mut ctx,
         vec![client::buy_set_session(
@@ -337,7 +389,13 @@ async fn session_token_v2_then_sell_set() {
     sells_closed(&msg);
 
     let pos = client::position_pda(&market_pda, &owner.pubkey(), &market::ids::set_hash(&mask));
-    let data = ctx.banks_client.get_account(pos).await.unwrap().unwrap().data;
+    let data = ctx
+        .banks_client
+        .get_account(pos)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
     let decoded = client::decode_position(&data).expect("position");
     assert_eq!(decoded.q, q(5), "rejected sell must leave the buy intact");
 }
@@ -370,7 +428,12 @@ async fn session_token_v2_then_skellam_buy_sell() {
     )
     .await;
     finish_grid(&mut ctx, &owner, market_pda, n).await;
-    send(&mut ctx, vec![client::fund_cm(owner.pubkey(), market_pda, 0)], &[&owner]).await;
+    send(
+        &mut ctx,
+        vec![client::fund_cm(owner.pubkey(), market_pda, 0)],
+        &[&owner],
+    )
+    .await;
     open_both_sessions(&mut ctx, &owner, &session, market_pda).await;
 
     send(
@@ -406,7 +469,17 @@ async fn session_token_v2_then_skellam_buy_sell() {
     sells_closed(&msg);
 
     let pos = client::skellam_position(&market_pda, &owner.pubkey(), 0, 0, 0);
-    let data = ctx.banks_client.get_account(pos).await.unwrap().unwrap().data;
+    let data = ctx
+        .banks_client
+        .get_account(pos)
+        .await
+        .unwrap()
+        .unwrap()
+        .data;
     let decoded = client::decode_position(&data).expect("skellam position");
-    assert_eq!(decoded.q, q(3), "rejected skellam sell must leave the buy intact");
+    assert_eq!(
+        decoded.q,
+        q(3),
+        "rejected skellam sell must leave the buy intact"
+    );
 }

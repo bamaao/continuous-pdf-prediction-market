@@ -1,6 +1,15 @@
 use super::{normalize_i18n, normalize_source_locale, DomainError, I18nMap};
 
-pub const DEFAULT_CATALOG_TAGS: &[&str] = &["football", "epl", "world cup", "macro", "cpi", "price", "election", "binary"];
+pub const DEFAULT_CATALOG_TAGS: &[&str] = &[
+    "football",
+    "epl",
+    "world cup",
+    "macro",
+    "cpi",
+    "price",
+    "election",
+    "binary",
+];
 
 #[derive(Clone, Debug)]
 pub struct CatalogTag {
@@ -41,7 +50,13 @@ pub fn normalize_tag(raw: &str) -> Result<String, DomainError> {
         return Err(DomainError::Invalid("tag too long"));
     }
     Ok(t.chars()
-        .map(|c| if c.is_ascii_alphabetic() { c.to_ascii_lowercase() } else { c })
+        .map(|c| {
+            if c.is_ascii_alphabetic() {
+                c.to_ascii_lowercase()
+            } else {
+                c
+            }
+        })
         .collect())
 }
 
@@ -74,9 +89,7 @@ pub fn encode_tags(tags: &[String]) -> String {
 }
 
 pub fn decode_tags(raw: &str, fallback: &str) -> Vec<String> {
-    let parts: Vec<&str> = raw
-        .split(|c| c == ',' || c == '，' || c == '/' || c == '|')
-        .collect();
+    let parts: Vec<&str> = raw.split([',', '，', '/', '|']).collect();
     match normalize_tags(parts) {
         Ok(v) => v,
         Err(_) => normalize_tags([fallback]).unwrap_or_default(),
@@ -101,7 +114,9 @@ impl Listing {
             return Err(DomainError::Invalid("listing identity required"));
         }
         if event.is_empty() || description.is_empty() {
-            return Err(DomainError::Invalid("listing event and description required"));
+            return Err(DomainError::Invalid(
+                "listing event and description required",
+            ));
         }
         let tags = normalize_tags(tags)?;
         let category = tags[0].clone();
@@ -120,7 +135,11 @@ impl Listing {
         })
     }
 
-    pub fn with_locale(mut self, source_locale: impl Into<String>, i18n: I18nMap) -> Result<Self, DomainError> {
+    pub fn with_locale(
+        mut self,
+        source_locale: impl Into<String>,
+        i18n: I18nMap,
+    ) -> Result<Self, DomainError> {
         self.source_locale = normalize_source_locale(&source_locale.into())?;
         self.i18n = normalize_i18n(i18n)?;
         Ok(self)
@@ -143,8 +162,26 @@ mod tests {
 
     #[test]
     fn listing_requires_event_and_description() {
-        assert!(Listing::new("m", "Arsenal vs Chelsea", vec!["football".into()], "", "", "", "EPL").is_err());
-        assert!(Listing::new("m", "Arsenal vs Chelsea", vec!["football".into()], "", "", "desc", "").is_err());
+        assert!(Listing::new(
+            "m",
+            "Arsenal vs Chelsea",
+            vec!["football".into()],
+            "",
+            "",
+            "",
+            "EPL"
+        )
+        .is_err());
+        assert!(Listing::new(
+            "m",
+            "Arsenal vs Chelsea",
+            vec!["football".into()],
+            "",
+            "",
+            "desc",
+            ""
+        )
+        .is_err());
     }
 
     #[test]

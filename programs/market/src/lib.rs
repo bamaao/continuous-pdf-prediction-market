@@ -15,7 +15,9 @@ use math::prior;
 use math::settle::{usdc, usdc_charge};
 use math::Q64;
 use vault::cpi::accounts::{CreditTrade, LockTrade, PaySyncFee, UnlockTrade};
-use vault::cpi::{credit_er_trade, credit_trade, lock_trade, pay_sync_fee, refund_trade, unlock_trade};
+use vault::cpi::{
+    credit_er_trade, credit_trade, lock_trade, pay_sync_fee, refund_trade, unlock_trade,
+};
 
 pub mod ids;
 pub mod mask;
@@ -161,12 +163,21 @@ pub mod market {
             ctx.accounts.protocol.platform,
             MarketError::NotOfficial
         );
-        write_roster(&mut ctx.accounts.committee, ctx.accounts.authority.key(), ctx.bumps.committee, members, m)
+        write_roster(
+            &mut ctx.accounts.committee,
+            ctx.accounts.authority.key(),
+            ctx.bumps.committee,
+            members,
+            m,
+        )
     }
 
     pub fn set_roster(ctx: Context<SetRoster>, members: Vec<Pubkey>, m: u8) -> Result<()> {
         let committee = &mut ctx.accounts.committee;
-        require!(ctx.accounts.authority.key() == committee.authority, MarketError::BadCommittee);
+        require!(
+            ctx.accounts.authority.key() == committee.authority,
+            MarketError::BadCommittee
+        );
         let authority = committee.authority;
         let bump = committee.bump;
         let epoch = committee.epoch.saturating_add(1);
@@ -179,18 +190,26 @@ pub mod market {
     /// Without `genesis-open`, signer MUST also be `GENESIS_AUTHORITY`.
     pub fn init_protocol(ctx: Context<InitProtocol>, args: ProtocolArgs) -> Result<()> {
         require_genesis_authority(&ctx.accounts.authority.key())?;
-        require!(ctx.accounts.authority.key() == args.platform, MarketError::NotOfficial);
+        require!(
+            ctx.accounts.authority.key() == args.platform,
+            MarketError::NotOfficial
+        );
         require!(args.platform != Pubkey::default(), MarketError::BadCapital);
         require!(args.fee_bps <= 10_000, MarketError::BadFee);
         require!(
             args.fee_timing == FEE_ON_FILL || args.fee_timing == FEE_ON_CLAIM,
             MarketError::BadFee
         );
-        require!(args.report_window_secs > 0 && args.challenge_secs > 0, MarketError::BadClock);
+        require!(
+            args.report_window_secs > 0 && args.challenge_secs > 0,
+            MarketError::BadClock
+        );
         require!(args.committee_bond > 0, MarketError::BadCapital);
         require!(args.alpha_r_bps <= 10_000, MarketError::BadFee);
+        require!(args.keeper != Pubkey::default(), MarketError::NotResolver);
         let p = &mut ctx.accounts.protocol;
         p.platform = args.platform;
+        p.keeper = args.keeper;
         p.fee_bps = args.fee_bps;
         p.fee_timing = args.fee_timing;
         p.report_window_secs = args.report_window_secs;
@@ -205,16 +224,24 @@ pub mod market {
     /// Platform may update policy numbers. `platform` stays the init key.
     pub fn set_protocol(ctx: Context<SetProtocol>, args: ProtocolArgs) -> Result<()> {
         let p = &mut ctx.accounts.protocol;
-        require!(ctx.accounts.authority.key() == p.platform, MarketError::NotOfficial);
+        require!(
+            ctx.accounts.authority.key() == p.platform,
+            MarketError::NotOfficial
+        );
         require!(args.platform == p.platform, MarketError::NotOfficial);
         require!(args.fee_bps <= 10_000, MarketError::BadFee);
         require!(
             args.fee_timing == FEE_ON_FILL || args.fee_timing == FEE_ON_CLAIM,
             MarketError::BadFee
         );
-        require!(args.report_window_secs > 0 && args.challenge_secs > 0, MarketError::BadClock);
+        require!(
+            args.report_window_secs > 0 && args.challenge_secs > 0,
+            MarketError::BadClock
+        );
         require!(args.committee_bond > 0, MarketError::BadCapital);
         require!(args.alpha_r_bps <= 10_000, MarketError::BadFee);
+        require!(args.keeper != Pubkey::default(), MarketError::NotResolver);
+        p.keeper = args.keeper;
         p.fee_bps = args.fee_bps;
         p.fee_timing = args.fee_timing;
         p.report_window_secs = args.report_window_secs;
@@ -237,7 +264,10 @@ pub mod market {
             id_hash == ids::skellam(&args.topic, args.score_scope),
             MarketError::IdMismatch
         );
-        require!(args.kickoff_ts <= args.common.close_ts, MarketError::BadClock);
+        require!(
+            args.kickoff_ts <= args.common.close_ts,
+            MarketError::BadClock
+        );
         let p0 = match args.prior_kind {
             0 => prior::independent_poisson_2d(
                 FOOTBALL_K_MAX as u32,
@@ -308,21 +338,30 @@ pub mod market {
         let alphas: Vec<Q64> = args.alpha.iter().copied().map(Q64::from_raw).collect();
         let p0 = if over {
             match args.layout {
-                        DIRICHLET_ATOMS => {
+                DIRICHLET_ATOMS => {
                     // extra.a–d hold at most 4 alphas; atoms over CREATE_CAP cannot be rebuilt.
                     return err!(MarketError::BadGrid);
                 }
                 DIRICHLET_TOP_N => {
                     let k = args.alpha.len() as u32;
-                    require!(args.top_n >= 1 && (args.top_n as u32) < k, MarketError::BadPrior);
+                    require!(
+                        args.top_n >= 1 && (args.top_n as u32) < k,
+                        MarketError::BadPrior
+                    );
                     let atoms = prior::binom(k, args.top_n as u32).ok_or(MarketError::BadGrid)?;
-                    require!(atoms == n as u32 && atoms <= MAX_N as u32, MarketError::BadGrid);
+                    require!(
+                        atoms == n as u32 && atoms <= MAX_N as u32,
+                        MarketError::BadGrid
+                    );
                 }
                 DIRICHLET_SIMPLEX => {
                     let k = args.alpha.len() as u32;
-                    let cells =
-                        prior::simplex_cell_count(k, args.bins as u32).ok_or(MarketError::BadGrid)?;
-                    require!(cells == n as u32 && cells <= MAX_N as u32, MarketError::BadGrid);
+                    let cells = prior::simplex_cell_count(k, args.bins as u32)
+                        .ok_or(MarketError::BadGrid)?;
+                    require!(
+                        cells == n as u32 && cells <= MAX_N as u32,
+                        MarketError::BadGrid
+                    );
                 }
                 _ => return err!(MarketError::BadPrior),
             }
@@ -335,16 +374,25 @@ pub mod market {
                 }
                 DIRICHLET_TOP_N => {
                     let k = args.alpha.len() as u32;
-                    require!(args.top_n >= 1 && (args.top_n as u32) < k, MarketError::BadPrior);
+                    require!(
+                        args.top_n >= 1 && (args.top_n as u32) < k,
+                        MarketError::BadPrior
+                    );
                     let atoms = prior::binom(k, args.top_n as u32).ok_or(MarketError::BadGrid)?;
-                    require!(atoms == n as u32 && atoms <= MAX_N as u32, MarketError::BadGrid);
+                    require!(
+                        atoms == n as u32 && atoms <= MAX_N as u32,
+                        MarketError::BadGrid
+                    );
                     math::uniform_prior(atoms as usize)
                 }
                 DIRICHLET_SIMPLEX => {
                     let k = args.alpha.len() as u32;
-                    let cells =
-                        prior::simplex_cell_count(k, args.bins as u32).ok_or(MarketError::BadGrid)?;
-                    require!(cells == n as u32 && cells <= MAX_N as u32, MarketError::BadGrid);
+                    let cells = prior::simplex_cell_count(k, args.bins as u32)
+                        .ok_or(MarketError::BadGrid)?;
+                    require!(
+                        cells == n as u32 && cells <= MAX_N as u32,
+                        MarketError::BadGrid
+                    );
                     prior::vote_share_simplex(k as usize, args.bins as usize, &alphas)
                 }
                 _ => return err!(MarketError::BadPrior),
@@ -406,14 +454,20 @@ pub mod market {
         whitelist: Pubkey,
     ) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
-        require!(authority != Pubkey::default(), MarketError::SessionUnauthorized);
+        require!(
+            authority != Pubkey::default(),
+            MarketError::SessionUnauthorized
+        );
         require!(expires_ts > now, MarketError::BadClock);
-        require!(allowed_ix > 0 && allowed_ix & !IX_ALL_TRADES == 0, MarketError::SessionUnauthorized);
+        require!(
+            allowed_ix > 0 && allowed_ix & !IX_ALL_TRADES == 0,
+            MarketError::SessionUnauthorized
+        );
         let s = &mut ctx.accounts.session;
         if s.status == SESSION_LIVE && now < s.expires_ts {
             return err!(MarketError::SessionLive);
         }
-        require_session_debt_clear(&ctx.accounts.owner.key(), &s, ctx.remaining_accounts)?;
+        require_session_debt_clear(&ctx.accounts.owner.key(), s, ctx.remaining_accounts)?;
         // Never unlock-all here (was an ER double-spend window). Sync seats, then
         // `reclaim_trade_pending` for leftover fee dust, then reopen with pending == 0.
         let pending = vault_trade_pending_or_zero(
@@ -452,7 +506,11 @@ pub mod market {
         Ok(())
     }
 
-    pub fn renew_session(ctx: Context<MutSession>, expires_ts: i64, remaining_usdc: u64) -> Result<()> {
+    pub fn renew_session(
+        ctx: Context<MutSession>,
+        expires_ts: i64,
+        remaining_usdc: u64,
+    ) -> Result<()> {
         require_session_on_l1(&ctx.accounts.session.to_account_info())?;
         require_er_debt_matches(
             &ctx.accounts.owner.key(),
@@ -564,7 +622,12 @@ pub mod market {
                 .unwrap_or(false),
         SessionError::InvalidToken
     )]
-    pub fn buy_set(mut ctx: Context<Trade>, set_mask: Vec<u8>, q_raw: i128, nonce: u64) -> Result<()> {
+    pub fn buy_set(
+        mut ctx: Context<Trade>,
+        set_mask: Vec<u8>,
+        q_raw: i128,
+        nonce: u64,
+    ) -> Result<()> {
         fill(&mut ctx, &set_mask, q_raw, nonce, true)
     }
 
@@ -578,7 +641,12 @@ pub mod market {
                 .unwrap_or(false),
         SessionError::InvalidToken
     )]
-    pub fn sell_set(mut ctx: Context<Trade>, set_mask: Vec<u8>, q_raw: i128, nonce: u64) -> Result<()> {
+    pub fn sell_set(
+        mut ctx: Context<Trade>,
+        set_mask: Vec<u8>,
+        q_raw: i128,
+        nonce: u64,
+    ) -> Result<()> {
         fill(&mut ctx, &set_mask, q_raw, nonce, false)
     }
 
@@ -816,11 +884,20 @@ pub mod market {
         let local = Grid::shard_len(n, ix as u16) as usize;
         let start = Grid::shard_start(ix as u16) as usize;
         let info = ctx.accounts.shard.to_account_info();
-        require!(info.data_len() >= Grid::space(local), MarketError::GridNotReady);
+        require!(
+            info.data_len() >= Grid::space(local),
+            MarketError::GridNotReady
+        );
         let mut data = info.try_borrow_mut_data()?;
         let (g_market, g_n, g_start, _, z) = grid_header(&data)?;
-        require!(g_market == ctx.accounts.market.key(), MarketError::WrongGrid);
-        require!(g_n == local as u16 && g_start == start as u16, MarketError::WrongGrid);
+        require!(
+            g_market == ctx.accounts.market.key(),
+            MarketError::WrongGrid
+        );
+        require!(
+            g_n == local as u16 && g_start == start as u16,
+            MarketError::WrongGrid
+        );
         let (p0_len, _, _, w_len) = grid_vec_lens(&data)?;
         if p0_len == local && w_len == local && z != 0 {
             return Ok(());
@@ -942,13 +1019,13 @@ pub mod market {
         // disc(8) + market(32) + members(512) + authorized_reporter(32) + family(1) + phase(1)
         const PHASE_OFF: usize = 8 + 32 + 512 + 32 + 1;
         const MARKET_OFF: usize = 8;
-        require!(data.len() >= PHASE_OFF + 1, MarketError::BadGrid);
+        require!(data.len() > PHASE_OFF, MarketError::BadGrid);
         let rec_market = Pubkey::try_from(&data[MARKET_OFF..MARKET_OFF + 32])
             .map_err(|_| error!(MarketError::IdMismatch))?;
         require_keys_eq!(rec_market, market.key(), MarketError::IdMismatch);
         let phase = data[PHASE_OFF];
         let next = match phase {
-            3 => Status::Settled as u8, // Finalized
+            3 => Status::Settled as u8,  // Finalized
             4 | 5 => Status::Void as u8, // Failed | Voided
             _ => return err!(MarketError::NotTrading),
         };
@@ -977,7 +1054,10 @@ pub mod market {
                 &ctx.accounts.committee,
                 &ctx.accounts.committee.key(),
             )?;
-            require!(market.status == Status::Trading as u8, MarketError::NotTrading);
+            require!(
+                market.status == Status::Trading as u8,
+                MarketError::NotTrading
+            );
             require!(!market.delegated, MarketError::AlreadyDelegated);
             let id_hash = market.id_hash;
             let (expected, _) =
@@ -1002,7 +1082,6 @@ pub mod market {
                 DelegateConfig {
                     validator,
                     commit_frequency_ms,
-                    ..Default::default()
                 },
             )?;
             let market_key = ctx.accounts.market.key();
@@ -1021,7 +1100,6 @@ pub mod market {
                     DelegateConfig {
                         validator,
                         commit_frequency_ms,
-                        ..Default::default()
                     },
                 )?;
             } else {
@@ -1031,7 +1109,6 @@ pub mod market {
                     DelegateConfig {
                         validator,
                         commit_frequency_ms,
-                        ..Default::default()
                     },
                 )?;
             }
@@ -1115,7 +1192,8 @@ pub mod market {
         let next = (cur.saturating_add(Grid::CREATE_CAP)).min(need);
         let rent = Rent::get()?.minimum_balance(next);
         let market_key = ctx.accounts.market.key();
-        let (expected, bump) = Pubkey::find_program_address(&[GRID_DUMP_SEED, market_key.as_ref()], &crate::ID);
+        let (expected, bump) =
+            Pubkey::find_program_address(&[GRID_DUMP_SEED, market_key.as_ref()], &crate::ID);
         require_keys_eq!(expected, dump.key(), MarketError::IdMismatch);
         let bump_slice = [bump];
         let seeds: &[&[u8]] = &[GRID_DUMP_SEED, market_key.as_ref(), bump_slice.as_slice()];
@@ -1169,7 +1247,9 @@ pub mod market {
         require!(!data.is_empty() && data.len() <= 900, MarketError::BadGrid);
         let dump = &ctx.accounts.dump;
         let start = offset as usize;
-        let end = start.checked_add(data.len()).ok_or_else(|| error!(MarketError::Overflow))?;
+        let end = start
+            .checked_add(data.len())
+            .ok_or_else(|| error!(MarketError::Overflow))?;
         require!(end <= dump.data_len(), MarketError::BadGrid);
         dump.try_borrow_mut_data()?[start..end].copy_from_slice(&data);
         Ok(())
@@ -1177,12 +1257,7 @@ pub mod market {
 
     /// Writes a journal checkpoint. On ER, also commits PDAs to L1. Does not move Vault USDC.
     pub fn commit_book(ctx: Context<CommitBook>, trades_root: [u8; 32]) -> Result<()> {
-        require_book_keys(
-            &ctx.accounts.authority.key(),
-            &ctx.accounts.market,
-            &ctx.accounts.committee,
-            &ctx.accounts.committee.key(),
-        )?;
+        require_keeper(&ctx.accounts.authority.key(), &ctx.accounts.protocol.keeper)?;
         let market = &mut ctx.accounts.market;
         require!(market.delegated, MarketError::NotDelegated);
         market.trades_root = trades_root;
@@ -1249,7 +1324,11 @@ pub mod market {
             let ix_seed = [ix];
             ctx.accounts.delegate_shard(
                 &ctx.accounts.authority,
-                &[GRID_SEED, ctx.accounts.market.key().as_ref(), ix_seed.as_slice()],
+                &[
+                    GRID_SEED,
+                    ctx.accounts.market.key().as_ref(),
+                    ix_seed.as_slice(),
+                ],
                 DelegateConfig {
                     validator,
                     ..Default::default()
@@ -1269,10 +1348,7 @@ pub mod market {
         let (expected, _) = if ix == 0 {
             Pubkey::find_program_address(&[GRID_SEED, market_key.as_ref()], &crate::ID)
         } else {
-            Pubkey::find_program_address(
-                &[GRID_SEED, market_key.as_ref(), &[ix]],
-                &crate::ID,
-            )
+            Pubkey::find_program_address(&[GRID_SEED, market_key.as_ref(), &[ix]], &crate::ID)
         };
         require_keys_eq!(ctx.accounts.shard.key(), expected, MarketError::WrongGrid);
         invoke_magic_commit(
@@ -1312,10 +1388,7 @@ pub mod market {
             &ctx.accounts.market.to_account_info(),
             &ctx.accounts.platform.key(),
         )?;
-        let ix_data = crate::instruction::SyncVault {
-            set_hash,
-        }
-        .data();
+        let ix_data = crate::instruction::SyncVault { set_hash }.data();
         let action = CallHandler {
             destination_program: crate::ID,
             accounts: vec![
@@ -1540,7 +1613,11 @@ pub mod market {
             return Ok(());
         }
         let owner_key = ctx.accounts.owner.key();
-        require_keys_eq!(ctx.accounts.position.owner, owner_key, MarketError::BadVault);
+        require_keys_eq!(
+            ctx.accounts.position.owner,
+            owner_key,
+            MarketError::BadVault
+        );
         require_keys_eq!(
             ctx.accounts.position.market,
             ctx.accounts.market.key(),
@@ -1674,7 +1751,7 @@ fn open_interval(
         id_hash == ids::interval(family as u8, &args.topic, &args.tag),
         MarketError::IdMismatch
     );
-    require!((8..=MAX_N).contains(&n), MarketError::BadGrid);
+    require!((32..=MAX_N).contains(&n), MarketError::BadGrid);
     require_interval_bounds(family, args.x_min, args.x_max, args.sigma)?;
     // Over CREATE_CAP the account cannot hold P0; a full 256-point exp here also blows the 1.4M CU cap.
     // write_grid_mass / seal_grid rebuild P0 from extra.{a,b,c,d}.
@@ -1730,7 +1807,10 @@ fn open_board(
     require!((2..=MAX_N).contains(&common.n), MarketError::BadGrid);
     require!(common.beta > 0, MarketError::BadBeta);
     require!(now < common.close_ts, MarketError::BadClock);
-    require!(common.risk_lock_ts <= common.close_ts, MarketError::BadClock);
+    require!(
+        common.risk_lock_ts <= common.close_ts,
+        MarketError::BadClock
+    );
     lock_clocks(common)?;
     lock_horizon(now, common)?;
     lock_layers(common)?;
@@ -1861,9 +1941,15 @@ fn set_grid_i128(data: &mut [u8], off: usize, v: i128) -> Result<()> {
 fn grid_header(data: &[u8]) -> Result<(Pubkey, u16, u16, u8, i128)> {
     require!(data.len() >= GRID_HDR + 4, MarketError::BadGrid);
     require!(&data[..8] == Grid::DISCRIMINATOR, MarketError::BadGrid);
-    let market_bytes: [u8; 32] = data[8..40].try_into().map_err(|_| error!(MarketError::BadGrid))?;
-    let n_bytes: [u8; 2] = data[40..42].try_into().map_err(|_| error!(MarketError::BadGrid))?;
-    let start_bytes: [u8; 2] = data[42..44].try_into().map_err(|_| error!(MarketError::BadGrid))?;
+    let market_bytes: [u8; 32] = data[8..40]
+        .try_into()
+        .map_err(|_| error!(MarketError::BadGrid))?;
+    let n_bytes: [u8; 2] = data[40..42]
+        .try_into()
+        .map_err(|_| error!(MarketError::BadGrid))?;
+    let start_bytes: [u8; 2] = data[42..44]
+        .try_into()
+        .map_err(|_| error!(MarketError::BadGrid))?;
     Ok((
         Pubkey::from(market_bytes),
         u16::from_le_bytes(n_bytes),
@@ -1878,8 +1964,11 @@ fn grid_vec_lens(data: &[u8]) -> Result<(usize, usize, usize, usize)> {
     let mut off = GRID_HDR;
     let read_len = |data: &[u8], off: &mut usize| -> Result<usize> {
         require!(data.len() >= *off + 4, MarketError::BadGrid);
-        let n = u32::from_le_bytes(data[*off..*off + 4].try_into().map_err(|_| error!(MarketError::BadGrid))?)
-            as usize;
+        let n = u32::from_le_bytes(
+            data[*off..*off + 4]
+                .try_into()
+                .map_err(|_| error!(MarketError::BadGrid))?,
+        ) as usize;
         *off += 4 + n.saturating_mul(16);
         require!(data.len() >= *off, MarketError::BadGrid);
         Ok(n)
@@ -1927,48 +2016,6 @@ fn grid_l_max_bytes(data: &[u8], exp_off: usize, n: usize) -> Result<i128> {
     Ok(m)
 }
 
-fn apply_cached_on_bytes(
-    data: &mut [u8],
-    n: usize,
-    theta_off: usize,
-    exp_off: usize,
-    w_off: usize,
-    beta: Q64,
-    in_set: impl Fn(usize) -> bool,
-    signed_q: i128,
-) -> Result<Q64> {
-    let z0 = Q64::from_raw(grid_i128(data, GRID_Z_OFF)?);
-    require!(z0.raw() != 0, MarketError::GridNotReady);
-    let q = Q64::from_raw(signed_q);
-    let mut num = Q64::ZERO;
-    for i in 0..n {
-        if in_set(i) {
-            num = num.saturating_add(Q64::from_raw(grid_i128(data, w_off + i * 16)?));
-        }
-    }
-    let p = num.checked_div(z0).unwrap_or(Q64::ZERO);
-    let cost = math::lmsr::lmsr_cost(beta, p, q).ok_or_else(|| error!(MarketError::QtyTooLarge))?;
-    let e = q
-        .checked_div(beta)
-        .and_then(|r| r.try_exp())
-        .ok_or_else(|| error!(MarketError::QtyTooLarge))?;
-    let mut z_now = z0;
-    for i in 0..n {
-        if in_set(i) {
-            let w_old = Q64::from_raw(grid_i128(data, w_off + i * 16)?);
-            let w_new = w_old.saturating_mul(e);
-            z_now = z_now.saturating_sub(w_old).saturating_add(w_new);
-            set_grid_i128(data, w_off + i * 16, w_new.raw())?;
-            let th = Q64::from_raw(grid_i128(data, theta_off + i * 16)?);
-            set_grid_i128(data, theta_off + i * 16, th.saturating_add(q).raw())?;
-            let ex = Q64::from_raw(grid_i128(data, exp_off + i * 16)?);
-            set_grid_i128(data, exp_off + i * 16, ex.saturating_add(q).raw())?;
-        }
-    }
-    set_grid_i128(data, GRID_Z_OFF, z_now.raw())?;
-    Ok(cost)
-}
-
 fn extra_shard_count(n: u16) -> usize {
     Grid::shard_count(n).saturating_sub(1) as usize
 }
@@ -2001,10 +2048,20 @@ fn parse_extra_ix(info: &AccountInfo, market: Pubkey, n: u16) -> Result<usize> {
     let (g_market, g_n, start, _, _) = grid_header(&data)?;
     require!(g_market == market, MarketError::WrongGrid);
     let ix = (start / Grid::SHARD_CELLS) as usize;
-    require!(ix >= 1 && (ix as u16) < Grid::shard_count(n), MarketError::WrongGrid);
-    require!(start == Grid::shard_start(ix as u16), MarketError::WrongGrid);
+    require!(
+        ix >= 1 && (ix as u16) < Grid::shard_count(n),
+        MarketError::WrongGrid
+    );
+    require!(
+        start == Grid::shard_start(ix as u16),
+        MarketError::WrongGrid
+    );
     require!(g_n == Grid::shard_len(n, ix as u16), MarketError::WrongGrid);
-    require_keys_eq!(*info.key, shard_pda(&market, ix as u8), MarketError::WrongGrid);
+    require_keys_eq!(
+        *info.key,
+        shard_pda(&market, ix as u8),
+        MarketError::WrongGrid
+    );
     Ok(ix)
 }
 
@@ -2045,7 +2102,10 @@ fn apply_one_shard_num(
     let local = Grid::shard_len(n as u16, ix as u16);
     let (_, _, w_off) = require_sealed_bytes(data, market, local)?;
     let (_, _, start, _, z) = grid_header(data)?;
-    require!(start == Grid::shard_start(ix as u16), MarketError::WrongGrid);
+    require!(
+        start == Grid::shard_start(ix as u16),
+        MarketError::WrongGrid
+    );
     let mut num = Q64::ZERO;
     for i in 0..local as usize {
         if in_set(start as usize + i) {
@@ -2055,6 +2115,7 @@ fn apply_one_shard_num(
     Ok((start, z, num))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn apply_one_shard_write(
     data: &mut [u8],
     market: Pubkey,
@@ -2112,7 +2173,7 @@ fn apply_cached_on_shards(
         extra_ix.push(ix);
     }
     require!(got & need == need, MarketError::GridNotReady);
-    let mut z0 = Q64::ZERO;
+    let z0;
     let mut num = Q64::ZERO;
     {
         let data = grid.try_borrow_data()?;
@@ -2158,7 +2219,10 @@ fn expand_grid(ctx: Context<GrowGrid>) -> Result<()> {
     {
         let data = info.try_borrow_data()?;
         let (g_market, g_n, _, _, _) = grid_header(&data)?;
-        require!(g_market == ctx.accounts.market.key(), MarketError::WrongGrid);
+        require!(
+            g_market == ctx.accounts.market.key(),
+            MarketError::WrongGrid
+        );
         require!(g_n == local as u16, MarketError::WrongGrid);
     }
     let need = Grid::space(local);
@@ -2229,8 +2293,8 @@ fn write_p0_range(data: &mut [u8], market: &Market, start: usize, end: usize) ->
             _ => return err!(MarketError::BadPrior),
         };
         require!(p0.len() == n && end <= n, MarketError::BadGrid);
-        for i in start..end {
-            set_grid_i128(data, p0_off + (i - start) * 16, p0[i].raw())?;
+        for (i, cell) in p0.iter().enumerate().take(end).skip(start) {
+            set_grid_i128(data, p0_off + (i - start) * 16, cell.raw())?;
         }
         return Ok(());
     }
@@ -2265,10 +2329,16 @@ fn append_interval_mass(ctx: Context<GrowGrid>) -> Result<()> {
     require_seal_idle(&ctx.accounts.market)?;
     let local = Grid::shard_len(ctx.accounts.market.n, 0) as usize;
     let info = ctx.accounts.grid.to_account_info();
-    require!(info.data_len() >= Grid::space(local), MarketError::GridNotReady);
+    require!(
+        info.data_len() >= Grid::space(local),
+        MarketError::GridNotReady
+    );
     let mut data = info.try_borrow_mut_data()?;
     let (g_market, g_n, _, _, z) = grid_header(&data)?;
-    require!(g_market == ctx.accounts.market.key(), MarketError::WrongGrid);
+    require!(
+        g_market == ctx.accounts.market.key(),
+        MarketError::WrongGrid
+    );
     require!(g_n == local as u16, MarketError::WrongGrid);
     let (p0_len, theta_len, exp_len, w_len) = grid_vec_lens(&data)?;
     if p0_len == local && w_len == local && z != 0 {
@@ -2325,7 +2395,10 @@ fn read_seal_shard(data: &[u8], market: Pubkey, n: u16, ix: usize) -> Result<(bo
     let local = Grid::shard_len(n, ix as u16) as usize;
     let (g_market, g_n, start, _, z) = grid_header(data)?;
     require!(g_market == market, MarketError::WrongGrid);
-    require!(g_n == local as u16 && start == Grid::shard_start(ix as u16), MarketError::WrongGrid);
+    require!(
+        g_n == local as u16 && start == Grid::shard_start(ix as u16),
+        MarketError::WrongGrid
+    );
     let (p0_len, _, _, w_len) = grid_vec_lens(data)?;
     require!(p0_len == local, MarketError::GridNotReady);
     let ready = p0_len == local && w_len == local && (ix != 0 || z != 0);
@@ -2337,7 +2410,10 @@ fn seal_interval_p0(ctx: Context<GrowGrid>) -> Result<()> {
     let n_u = ctx.accounts.market.n;
     let n = n_u as usize;
     let extra = extra_shard_count(n_u);
-    require!(ctx.remaining_accounts.len() >= extra, MarketError::GridNotReady);
+    require!(
+        ctx.remaining_accounts.len() >= extra,
+        MarketError::GridNotReady
+    );
     let market_key = ctx.accounts.market.key();
     let mut all = Vec::with_capacity(n);
     let mut sealed = true;
@@ -2381,14 +2457,23 @@ fn seal_interval_p0(ctx: Context<GrowGrid>) -> Result<()> {
     Ok(())
 }
 
-fn accum_one_p0(data: &[u8], market_key: Pubkey, n: u16, ix: usize, mkt: &mut Market) -> Result<()> {
+fn accum_one_p0(
+    data: &[u8],
+    market_key: Pubkey,
+    n: u16,
+    ix: usize,
+    mkt: &mut Market,
+) -> Result<()> {
     if mkt.seal_bits & shard_bit(ix) != 0 {
         return Ok(());
     }
     let local = Grid::shard_len(n, ix as u16) as usize;
     let (g_market, g_n, start, _, _) = grid_header(data)?;
     require!(g_market == market_key, MarketError::WrongGrid);
-    require!(g_n == local as u16 && start == Grid::shard_start(ix as u16), MarketError::WrongGrid);
+    require!(
+        g_n == local as u16 && start == Grid::shard_start(ix as u16),
+        MarketError::WrongGrid
+    );
     let (p0_len, _, _, _) = grid_vec_lens(data)?;
     require!(p0_len == local, MarketError::GridNotReady);
     for v in read_shard_p0(data, local)? {
@@ -2399,7 +2484,9 @@ fn accum_one_p0(data: &[u8], market_key: Pubkey, n: u16, ix: usize, mkt: &mut Ma
 }
 
 fn normalize_chunk(p0: &mut [i128], sum: i128, dust: bool) {
-    let inv = Q64::ONE.checked_div(Q64::from_raw(sum)).unwrap_or(Q64::ZERO);
+    let inv = Q64::ONE
+        .checked_div(Q64::from_raw(sum))
+        .unwrap_or(Q64::ZERO);
     let mut acc = Q64::ZERO;
     for x in p0.iter_mut() {
         let p = Q64::from_raw(*x).saturating_mul(inv);
@@ -2414,7 +2501,6 @@ fn normalize_chunk(p0: &mut [i128], sum: i128, dust: bool) {
 }
 
 fn apply_one_p0(data: &mut [u8], market_key: Pubkey, n: u16, ix: usize, sum: i128) -> Result<()> {
-    let local = Grid::shard_len(n, ix as u16) as usize;
     let (ready, mut p0) = read_seal_shard(data, market_key, n, ix)?;
     if ready {
         return Ok(());
@@ -2466,7 +2552,13 @@ fn require_buy(is_buy: bool) -> Result<()> {
     Ok(())
 }
 
-fn fill(ctx: &mut Context<Trade>, set_mask: &[u8], q_raw: i128, nonce: u64, is_buy: bool) -> Result<()> {
+fn fill(
+    ctx: &mut Context<Trade>,
+    set_mask: &[u8],
+    q_raw: i128,
+    nonce: u64,
+    is_buy: bool,
+) -> Result<()> {
     require_buy(is_buy)?;
     require_whole_share(q_raw)?;
     require!(
@@ -2527,11 +2619,8 @@ fn fill(ctx: &mut Context<Trade>, set_mask: &[u8], q_raw: i128, nonce: u64, is_b
     let fee_usdc = fill_usdc(is_buy, fee);
     if is_buy {
         require!(cost_usdc > 0, MarketError::ZeroQty);
-        ctx.accounts.market.fees_accrued = ctx
-            .accounts
-            .market
-            .fees_accrued
-            .saturating_add(fee_usdc);
+        ctx.accounts.market.fees_accrued =
+            ctx.accounts.market.fees_accrued.saturating_add(fee_usdc);
         ctx.accounts.market.trading_revenue = ctx
             .accounts
             .market
@@ -2570,7 +2659,7 @@ fn fill(ctx: &mut Context<Trade>, set_mask: &[u8], q_raw: i128, nonce: u64, is_b
         ctx.accounts.user_vault.to_account_info(),
         ctx.accounts.vault_program.to_account_info(),
         on_er,
-        &mut **pos,
+        pos,
         id_hash,
         bump,
         is_buy,
@@ -2628,16 +2717,25 @@ fn wide_store_mask(m: &mut Market, set_mask: &[u8]) -> Result<()> {
 }
 
 fn wide_stored_mask(m: &Market) -> Vec<u8> {
-    let nbytes = ((m.n as usize + 7) / 8).min(m.wide_mask.len());
+    let nbytes = (m.n as usize).div_ceil(8).min(m.wide_mask.len());
     m.wide_mask[..nbytes].to_vec()
 }
 
-fn wide_params_ok(m: &Market, set_mask: &[u8], q_raw: i128, nonce: u64, is_buy: bool) -> Result<()> {
+fn wide_params_ok(
+    m: &Market,
+    set_mask: &[u8],
+    q_raw: i128,
+    nonce: u64,
+    is_buy: bool,
+) -> Result<()> {
     require!(m.wide_flags & WIDE_ACTIVE != 0, MarketError::GridNotReady);
     require!(m.wide_tag == mask_tag(set_mask), MarketError::BadMask);
     require!(m.wide_q == q_raw, MarketError::ZeroQty);
     require!(m.wide_nonce == nonce, MarketError::NonceReplay);
-    require!((m.wide_flags & WIDE_BUY != 0) == is_buy, MarketError::BadMask);
+    require!(
+        (m.wide_flags & WIDE_BUY != 0) == is_buy,
+        MarketError::BadMask
+    );
     Ok(())
 }
 
@@ -2651,7 +2749,13 @@ fn wide_qty_ok(beta_raw: i128, q_raw: i128, is_buy: bool) -> Result<Q64> {
         .ok_or_else(|| error!(MarketError::QtyTooLarge))
 }
 
-fn wide_gate(ctx: &Context<Trade>, set_mask: &[u8], q_raw: i128, nonce: u64, is_buy: bool) -> Result<bool> {
+fn wide_gate(
+    ctx: &Context<Trade>,
+    set_mask: &[u8],
+    q_raw: i128,
+    nonce: u64,
+    is_buy: bool,
+) -> Result<bool> {
     require_buy(is_buy)?;
     require_whole_share(q_raw)?;
     require!(
@@ -2729,7 +2833,11 @@ fn wide_begin_fill(
         let m = &ctx.accounts.market;
         if m.wide_flags & WIDE_ACTIVE != 0 {
             wide_params_ok(m, set_mask, q_raw, nonce, is_buy)?;
-            require_keys_eq!(m.wide_owner, ctx.accounts.owner.key(), MarketError::WideOwner);
+            require_keys_eq!(
+                m.wide_owner,
+                ctx.accounts.owner.key(),
+                MarketError::WideOwner
+            );
         } else {
             let owner = ctx.accounts.owner.key();
             let m = &mut ctx.accounts.market;
@@ -2800,7 +2908,8 @@ fn wide_apply_fill(
         let p = Q64::from_raw(ctx.accounts.market.p0_sum)
             .checked_div(z0)
             .unwrap_or(Q64::ZERO);
-        let _ = math::lmsr::lmsr_cost(beta, p, q).ok_or_else(|| error!(MarketError::QtyTooLarge))?;
+        let _ =
+            math::lmsr::lmsr_cost(beta, p, q).ok_or_else(|| error!(MarketError::QtyTooLarge))?;
     }
     let market_key = ctx.accounts.market.key();
     let extra = extras_end(ctx.remaining_accounts, market_key, n);
@@ -2821,15 +2930,7 @@ fn wide_apply_fill(
         }
         let mut data = shard.try_borrow_mut_data()?;
         let out = apply_one_shard_write(
-            &mut data,
-            market_key,
-            n as usize,
-            ix,
-            in_set,
-            q,
-            e,
-            z_now,
-            l_max,
+            &mut data, market_key, n as usize, ix, in_set, q, e, z_now, l_max,
         )?;
         z_now = out.0;
         l_max = out.1;
@@ -2841,15 +2942,7 @@ fn wide_apply_fill(
     {
         let mut data = ctx.accounts.grid.try_borrow_mut_data()?;
         let out = apply_one_shard_write(
-            &mut data,
-            market_key,
-            n as usize,
-            0,
-            in_set,
-            q,
-            e,
-            z_now,
-            l_max,
+            &mut data, market_key, n as usize, 0, in_set, q, e, z_now, l_max,
         )?;
         z_now = out.0;
         l_max = out.1;
@@ -2862,6 +2955,7 @@ fn wide_apply_fill(
 
 /// Inverse-apply provided shards and clear their bits from `wide_write`. Multi-step safe:
 /// does **not** wipe flags while any written bit remains (avoids permanent grid skew).
+#[allow(clippy::too_many_arguments)]
 fn wide_revert_step(
     market: &mut Market,
     market_key: Pubkey,
@@ -2876,7 +2970,10 @@ fn wide_revert_step(
     require!(market.wide_tag == mask_tag(set_mask), MarketError::BadMask);
     require!(market.wide_q == q_raw, MarketError::ZeroQty);
     require!(market.wide_nonce == nonce, MarketError::NonceReplay);
-    require!((market.wide_flags & WIDE_BUY != 0) == is_buy, MarketError::BadMask);
+    require!(
+        (market.wide_flags & WIDE_BUY != 0) == is_buy,
+        MarketError::BadMask
+    );
     let n = market.n;
     let need = wide_need(n, set_mask);
     let written = market.wide_write;
@@ -2902,15 +2999,7 @@ fn wide_revert_step(
         require!(need & bit != 0, MarketError::WrongGrid);
         let mut data = shard.try_borrow_mut_data()?;
         let out = apply_one_shard_write(
-            &mut data,
-            market_key,
-            n as usize,
-            ix,
-            in_set,
-            q,
-            e,
-            z_now,
-            l_max,
+            &mut data, market_key, n as usize, ix, in_set, q, e, z_now, l_max,
         )?;
         z_now = out.0;
         cleared |= bit;
@@ -2921,15 +3010,7 @@ fn wide_revert_step(
     if written & 1 != 0 && cleared & 1 == 0 && extras_still == 0 {
         let mut data = grid.try_borrow_mut_data()?;
         let out = apply_one_shard_write(
-            &mut data,
-            market_key,
-            n as usize,
-            0,
-            in_set,
-            q,
-            e,
-            z_now,
-            l_max,
+            &mut data, market_key, n as usize, 0, in_set, q, e, z_now, l_max,
         )?;
         z_now = out.0;
         cleared |= 1;
@@ -3046,11 +3127,8 @@ fn wide_finish_fill(
     let fee_usdc = fill_usdc(is_buy, fee);
     if is_buy {
         require!(cost_usdc > 0, MarketError::ZeroQty);
-        ctx.accounts.market.fees_accrued = ctx
-            .accounts
-            .market
-            .fees_accrued
-            .saturating_add(fee_usdc);
+        ctx.accounts.market.fees_accrued =
+            ctx.accounts.market.fees_accrued.saturating_add(fee_usdc);
         ctx.accounts.market.trading_revenue = ctx
             .accounts
             .market
@@ -3088,7 +3166,7 @@ fn wide_finish_fill(
         ctx.accounts.user_vault.to_account_info(),
         ctx.accounts.vault_program.to_account_info(),
         on_er,
-        &mut **pos,
+        pos,
         id_hash,
         bump,
         is_buy,
@@ -3146,7 +3224,11 @@ fn fill_skellam(
     require!(now < ctx.accounts.market.close_ts, MarketError::Closed);
     let owner_key = ctx.accounts.owner.key();
     let trader_key = ctx.accounts.trader.key();
-    let ix = if is_buy { IX_BUY_SKELLAM } else { IX_SELL_SKELLAM };
+    let ix = if is_buy {
+        IX_BUY_SKELLAM
+    } else {
+        IX_SELL_SKELLAM
+    };
     check_trader(
         &trader_key,
         &owner_key,
@@ -3200,8 +3282,12 @@ fn fill_skellam(
         } else {
             Q64::ZERO
         };
-        cost_sum = cost_sum.checked_add(cost.raw()).ok_or(MarketError::Overflow)?;
-        fee_sum = fee_sum.checked_add(fee.raw()).ok_or(MarketError::Overflow)?;
+        cost_sum = cost_sum
+            .checked_add(cost.raw())
+            .ok_or(MarketError::Overflow)?;
+        fee_sum = fee_sum
+            .checked_add(fee.raw())
+            .ok_or(MarketError::Overflow)?;
     }
     ctx.accounts.market.l_max = ctx.accounts.market.l_max.max(l_max);
     let (kind, a, b) = contract.ticket_key();
@@ -3218,11 +3304,8 @@ fn fill_skellam(
     let basis_cut;
     if is_buy {
         require!(cost_usdc > 0, MarketError::ZeroQty);
-        ctx.accounts.market.fees_accrued = ctx
-            .accounts
-            .market
-            .fees_accrued
-            .saturating_add(fee_usdc);
+        ctx.accounts.market.fees_accrued =
+            ctx.accounts.market.fees_accrued.saturating_add(fee_usdc);
         ctx.accounts.market.trading_revenue = ctx
             .accounts
             .market
@@ -3252,7 +3335,7 @@ fn fill_skellam(
         ctx.accounts.user_vault.to_account_info(),
         ctx.accounts.vault_program.to_account_info(),
         on_er,
-        &mut **pos,
+        pos,
         id_hash,
         bump,
         is_buy,
@@ -3306,10 +3389,14 @@ fn lock_horizon(now: i64, common: &CreateCommon) -> Result<()> {
 }
 
 fn lock_protocol(protocol: &Protocol) -> Result<()> {
-    require!(protocol.platform != Pubkey::default(), MarketError::BadCapital);
+    require!(
+        protocol.platform != Pubkey::default(),
+        MarketError::BadCapital
+    );
     require!(protocol.fee_bps <= 10_000, MarketError::BadFee);
     require!(
-        protocol.fee_timing == crate::state::FEE_ON_FILL || protocol.fee_timing == crate::state::FEE_ON_CLAIM,
+        protocol.fee_timing == crate::state::FEE_ON_FILL
+            || protocol.fee_timing == crate::state::FEE_ON_CLAIM,
         MarketError::BadFee
     );
     require!(
@@ -3342,7 +3429,8 @@ fn executing_on_er(remaining: &[AccountInfo]) -> bool {
 fn load_user_vault(user_vault: &AccountInfo, owner: &Pubkey) -> Result<vault::UserVault> {
     let data = user_vault.try_borrow_data()?;
     let mut cur: &[u8] = &data;
-    let uv = vault::UserVault::try_deserialize(&mut cur).map_err(|_| error!(MarketError::BadVault))?;
+    let uv =
+        vault::UserVault::try_deserialize(&mut cur).map_err(|_| error!(MarketError::BadVault))?;
     require_keys_eq!(uv.owner, *owner, MarketError::BadVault);
     Ok(uv)
 }
@@ -3367,8 +3455,7 @@ fn require_session_on_l1(session_ai: &AccountInfo) -> Result<()> {
 fn require_sync_platform(market_ai: &AccountInfo, platform: &Pubkey) -> Result<()> {
     let data = market_ai.try_borrow_data()?;
     let mut cur: &[u8] = &data;
-    let market =
-        Market::try_deserialize(&mut cur).map_err(|_| error!(MarketError::IdMismatch))?;
+    let market = Market::try_deserialize(&mut cur).map_err(|_| error!(MarketError::IdMismatch))?;
     require_keys_eq!(market.platform, *platform, MarketError::BadVault);
     Ok(())
 }
@@ -3487,7 +3574,9 @@ fn sum_position_vault_owed(owner: &Pubkey, remaining: &[AccountInfo]) -> Result<
             .vault_owed_cost
             .checked_add(pos.vault_owed_fee)
             .ok_or(error!(MarketError::Overflow))?;
-        debt = debt.checked_add(seat).ok_or(error!(MarketError::Overflow))?;
+        debt = debt
+            .checked_add(seat)
+            .ok_or(error!(MarketError::Overflow))?;
         credit = credit
             .checked_add(pos.vault_owed_credit)
             .ok_or(error!(MarketError::Overflow))?;
@@ -3526,6 +3615,7 @@ fn require_er_fill(market: &Market, remaining: &[AccountInfo]) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn delegate_presized<'info>(
     payer: &Signer<'info>,
     pda: &AccountInfo<'info>,
@@ -3539,7 +3629,10 @@ fn delegate_presized<'info>(
     config: DelegateConfig,
 ) -> Result<()> {
     let data_len = pda.data_len();
-    require!(buffer.data_len() == data_len && buffer.lamports() > 0, MarketError::BufferNotReady);
+    require!(
+        buffer.data_len() == data_len && buffer.lamports() > 0,
+        MarketError::BufferNotReady
+    );
     {
         let src = pda.try_borrow_data()?;
         let mut dst = buffer.try_borrow_mut_data()?;
@@ -3560,7 +3653,10 @@ fn delegate_presized<'info>(
     }
     if pda.owner != &DELEGATION_PROGRAM_ID {
         anchor_lang::solana_program::program::invoke_signed(
-            &anchor_lang::solana_program::system_instruction::assign(pda.key, &DELEGATION_PROGRAM_ID),
+            &anchor_lang::solana_program::system_instruction::assign(
+                pda.key,
+                &DELEGATION_PROGRAM_ID,
+            ),
             &[pda.clone(), system_program.clone()],
             signer,
         )?;
@@ -3583,12 +3679,18 @@ fn delegate_presized<'info>(
     )
     .map_err(|_| error!(MarketError::BadGrid))?;
     let tag = ephemeral_rollups_sdk::pda::DELEGATE_BUFFER_TAG;
-    let (buf_expected, buf_bump) = Pubkey::find_program_address(&[tag, pda.key.as_ref()], &crate::ID);
+    let (buf_expected, buf_bump) =
+        Pubkey::find_program_address(&[tag, pda.key.as_ref()], &crate::ID);
     require_keys_eq!(buf_expected, buffer.key(), MarketError::IdMismatch);
     let buf_bump_slice = [buf_bump];
     let buf_seeds: &[&[u8]] = &[tag, pda.key.as_ref(), buf_bump_slice.as_slice()];
-    close_pda_with_system_transfer(buffer, &[buf_seeds], &payer.to_account_info(), system_program)
-        .map_err(|_| error!(MarketError::BadGrid))?;
+    close_pda_with_system_transfer(
+        buffer,
+        &[buf_seeds],
+        &payer.to_account_info(),
+        system_program,
+    )
+    .map_err(|_| error!(MarketError::BadGrid))?;
     Ok(())
 }
 
@@ -3615,6 +3717,7 @@ fn invoke_magic_commit<'info>(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn charge_sync_fee_vault<'info>(
     vault_program: AccountInfo<'info>,
     owner: AccountInfo<'info>,
@@ -3644,6 +3747,12 @@ fn charge_sync_fee_vault<'info>(
     )
 }
 
+fn require_keeper(authority: &Pubkey, keeper: &Pubkey) -> Result<()> {
+    require!(*keeper != Pubkey::default(), MarketError::NotResolver);
+    require!(*authority == *keeper, MarketError::NotResolver);
+    Ok(())
+}
+
 fn require_book_keys(
     authority: &Pubkey,
     market: &Market,
@@ -3655,7 +3764,10 @@ fn require_book_keys(
         *authority == market.creator || committee.is_member(authority),
         MarketError::NotResolver
     );
-    require!(*committee_key == market.committee, MarketError::BadCommittee);
+    require!(
+        *committee_key == market.committee,
+        MarketError::BadCommittee
+    );
     Ok(())
 }
 
@@ -3680,8 +3792,7 @@ fn write_roster(
 ) -> Result<()> {
     let n = members.len();
     require!(
-        n >= 1
-            && n <= MAX_COMMITTEE
+        (1..=MAX_COMMITTEE).contains(&n)
             && m >= 1
             && (m as usize) <= n
             && (m as u16) * 2 > n as u16,
@@ -3722,6 +3833,7 @@ fn apply_fill_cost_basis(market: &mut Market, pos: &Position, is_buy: bool, cost
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn settle_vault_fill<'info>(
     session: &mut Option<Box<Account<'info, ProtocolSession>>>,
     owner: AccountInfo<'info>,
@@ -3847,6 +3959,7 @@ fn settle_vault_fill<'info>(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn charge_vault<'info>(
     vault_program: AccountInfo<'info>,
     owner: AccountInfo<'info>,
@@ -3876,6 +3989,7 @@ fn charge_vault<'info>(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn charge_er_vault<'info>(
     vault_program: AccountInfo<'info>,
     owner: AccountInfo<'info>,
@@ -3905,6 +4019,7 @@ fn charge_er_vault<'info>(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn refund_vault<'info>(
     vault_program: AccountInfo<'info>,
     owner: AccountInfo<'info>,
@@ -3935,7 +4050,10 @@ fn refund_vault<'info>(
 }
 
 fn lock_layers(common: &CreateCommon) -> Result<()> {
-    require!(common.n_layers >= 1 && common.n_layers <= 8, MarketError::BadLayers);
+    require!(
+        common.n_layers >= 1 && common.n_layers <= 8,
+        MarketError::BadLayers
+    );
     require!(common.d_unit > 0, MarketError::BadCapital);
     require!(common.gamma_bps <= 10_000, MarketError::BadFee);
     Ok(())
@@ -4347,7 +4465,6 @@ pub struct SyncVault<'info> {
     pub session: Account<'info, ProtocolSession>,
 }
 
-
 #[delegate]
 #[derive(Accounts)]
 pub struct DelegateSession<'info> {
@@ -4649,6 +4766,8 @@ pub struct CommitBook<'info> {
     pub grid: AccountInfo<'info>,
     #[account(seeds = [COMMITTEE_SEED], bump = committee.bump)]
     pub committee: Account<'info, Committee>,
+    #[account(seeds = [PROTOCOL_SEED], bump = protocol.bump)]
+    pub protocol: Account<'info, Protocol>,
     /// CHECK: MagicBlock magic program. CPI is skipped when it is not executable (L1 tests).
     #[account(address = MAGIC_PROGRAM_ID)]
     pub magic_program: AccountInfo<'info>,
@@ -4749,7 +4868,9 @@ pub enum MarketError {
     SessionUnauthorized,
     #[msg("a live session already exists; revoke or wait for expiry")]
     SessionLive,
-    #[msg("sync_vault unsynced ER fills (trade_pending or vault_owed) before session unlock/reopen")]
+    #[msg(
+        "sync_vault unsynced ER fills (trade_pending or vault_owed) before session unlock/reopen"
+    )]
     SyncVaultFirst,
     #[msg("listed vault_owed sum does not match session.er_owed_usdc")]
     DebtMismatch,
@@ -4823,6 +4944,18 @@ mod tests {
     fn sells_are_closed() {
         assert!(super::require_buy(true).is_ok());
         assert!(super::require_buy(false).is_err());
+    }
+
+    #[test]
+    fn keeper_checkpoint_signer_is_the_deployed_key() {
+        use anchor_lang::prelude::Pubkey;
+        let keeper = Pubkey::new_from_array([7; 32]);
+        let creator = Pubkey::new_from_array([1; 32]);
+        let member = Pubkey::new_from_array([2; 32]);
+        assert!(super::require_keeper(&keeper, &keeper).is_ok());
+        assert!(super::require_keeper(&creator, &keeper).is_err());
+        assert!(super::require_keeper(&member, &keeper).is_err());
+        assert!(super::require_keeper(&keeper, &Pubkey::default()).is_err());
     }
 
     #[test]
@@ -4979,6 +5112,7 @@ mod tests {
             committee_bond: 4,
             tap_cap_max: 0x0102_0304_0506_0708,
             alpha_r_bps: 9,
+            keeper: Pubkey::new_from_array([7u8; 32]),
             bump: 1,
         };
         let mut body = Vec::new();

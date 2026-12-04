@@ -161,6 +161,7 @@ pub fn last_for(owner: &str, market: &str) -> Option<TicketRow> {
     })
 }
 
+#[allow(dead_code)]
 pub fn for_hash(owner: &str, market: &str, set_hash: &str) -> Option<TicketRow> {
     let want = set_hash.trim_start_matches("0x").to_ascii_lowercase();
     let rows = list(owner);

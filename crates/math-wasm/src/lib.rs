@@ -70,7 +70,7 @@ fn book_from(snap: &BookSnap) -> Result<Book, String> {
 pub fn preview_mask(snap: &BookSnap, mask_hex: &str, shares: i64) -> Result<Preview, String> {
     let book = book_from(snap)?;
     let h = mask_hex.trim().trim_start_matches("0x");
-    if h.len() % 2 != 0 {
+    if !h.len().is_multiple_of(2) {
         return Err("bad mask".into());
     }
     let bytes: Result<Vec<u8>, _> = (0..h.len())
@@ -117,7 +117,8 @@ pub fn encode_mask(in_set: &[bool]) -> String {
 }
 
 pub fn skellam_mask_hex(kind: u8, a: i16, b: i16, k_max: u32) -> Result<Vec<String>, String> {
-    let sets = football::skellam_masks(kind, a, b, k_max).ok_or_else(|| "bad skellam line".to_string())?;
+    let sets =
+        football::skellam_masks(kind, a, b, k_max).ok_or_else(|| "bad skellam line".to_string())?;
     Ok(sets.into_iter().map(|s| encode_mask(&s)).collect())
 }
 
@@ -128,7 +129,8 @@ mod wasm_api {
 
     #[wasm_bindgen]
     pub fn preview_json(snap_json: &str, mask_hex: &str, shares: i64) -> Result<String, JsValue> {
-        let snap: BookSnap = serde_json::from_str(snap_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let snap: BookSnap =
+            serde_json::from_str(snap_json).map_err(|e| JsValue::from_str(&e.to_string()))?;
         let v = preview_mask(&snap, mask_hex, shares).map_err(|e| JsValue::from_str(&e))?;
         serde_json::to_string(&v).map_err(|e| JsValue::from_str(&e.to_string()))
     }
@@ -146,7 +148,10 @@ mod tests {
     use math::uniform_prior;
 
     fn uniform_snap(n: usize) -> BookSnap {
-        let p0: Vec<String> = uniform_prior(n).into_iter().map(|q| q.raw().to_string()).collect();
+        let p0: Vec<String> = uniform_prior(n)
+            .into_iter()
+            .map(|q| q.raw().to_string())
+            .collect();
         let z = vec!["0".into(); n];
         BookSnap {
             beta_raw: Q64::from_int(100).raw().to_string(),
@@ -205,7 +210,10 @@ mod tests {
         assert_eq!(got.pay_usdc, got.c_s_usdc);
         assert_eq!(got.payout_if_miss_usdc, 0);
         assert_eq!(got.face_usdc, 1);
-        assert_eq!(got.net_if_hit, got.payout_if_hit_usdc as i64 - got.pay_usdc as i64);
+        assert_eq!(
+            got.net_if_hit,
+            got.payout_if_hit_usdc as i64 - got.pay_usdc as i64
+        );
     }
 
     #[test]

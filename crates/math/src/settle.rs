@@ -98,9 +98,7 @@ pub fn payout_floor(rho: Q64, q_usdc: u64) -> u64 {
 
 /// $S_R=\alpha_R S$, $S_P=S-S_R$. $\alpha_R$ in bps.
 pub fn surplus_parts(s: u64, alpha_r_bps: u16) -> (u64, u64) {
-    let sr = (s as u128)
-        .saturating_mul(alpha_r_bps.min(10_000) as u128)
-        / 10_000;
+    let sr = (s as u128).saturating_mul(alpha_r_bps.min(10_000) as u128) / 10_000;
     let sr = sr as u64;
     (sr, s.saturating_sub(sr))
 }
@@ -245,7 +243,12 @@ mod tests {
         assert_eq!(c, Q64::from_int(40));
         assert_eq!(recovery_rate(c, Q64::from_int(100)), Q64::from_ratio(2, 5));
         assert_eq!(
-            usdc(surplus(Q64::from_int(40), Q64::ZERO, Q64::from_int(30), Q64::ONE)),
+            usdc(surplus(
+                Q64::from_int(40),
+                Q64::ZERO,
+                Q64::from_int(30),
+                Q64::ONE
+            )),
             10
         );
     }

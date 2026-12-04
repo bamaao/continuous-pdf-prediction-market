@@ -12,7 +12,8 @@ async fn main() -> Result<()> {
         .parse()?;
     let rpc = std::env::var("RPC_URL").unwrap_or_else(|_| "http://127.0.0.1:8899".into());
     let store = Arc::new(MemoryStore::new());
-    let listings = std::env::var("LISTINGS_PATH").unwrap_or_else(|_| "tmp/cpm-listings.json".into());
+    let listings =
+        std::env::var("LISTINGS_PATH").unwrap_or_else(|_| "tmp/cpm-listings.json".into());
     if readpath::memory_forbidden_for_env() {
         anyhow::bail!("CPM_ENV forbids ALLOW_MEMORY_ONLY");
     }
@@ -30,7 +31,12 @@ async fn main() -> Result<()> {
         Some(open_required_pool(&store).await?)
     };
     if std::env::var("EMBED_INDEXER").unwrap_or_else(|_| "1".into()) != "0" {
-        spawn_poller(rpc, store.clone(), pool.clone(), readpath::poll_interval_ms());
+        spawn_poller(
+            rpc,
+            store.clone(),
+            pool.clone(),
+            readpath::poll_interval_ms(),
+        );
         eprintln!(
             "market-api embed-indexer on {listen} pg={}",
             if pool.is_some() { "on" } else { "off" }

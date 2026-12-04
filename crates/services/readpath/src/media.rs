@@ -68,7 +68,11 @@ pub fn image_url(image_id: &str) -> String {
 pub async fn put_listing_media(mut multipart: Multipart) -> Result<impl IntoResponse, StatusCode> {
     let mut owner = String::new();
     let mut file: Option<Vec<u8>> = None;
-    while let Some(field) = multipart.next_field().await.map_err(|_| StatusCode::BAD_REQUEST)? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|_| StatusCode::BAD_REQUEST)?
+    {
         let name = field.name().unwrap_or("").to_string();
         let bytes = field.bytes().await.map_err(|_| StatusCode::BAD_REQUEST)?;
         if name == "owner" {
@@ -109,7 +113,9 @@ pub async fn put_listing_media(mut multipart: Multipart) -> Result<impl IntoResp
 
 pub async fn get_media(Path(id): Path<String>) -> Result<impl IntoResponse, StatusCode> {
     let path = media_path_for(&id).ok_or(StatusCode::NOT_FOUND)?;
-    let bytes = tokio::fs::read(&path).await.map_err(|_| StatusCode::NOT_FOUND)?;
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)?;
     let mut res = axum::http::Response::new(Body::from(bytes));
     let ct = HeaderValue::from_static(content_type(&id));
     res.headers_mut().insert(header::CONTENT_TYPE, ct);

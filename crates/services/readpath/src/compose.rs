@@ -209,7 +209,8 @@ fn hash32(hex: Option<&str>) -> Result<[u8; 32], StatusCode> {
     }
     let mut out = [0u8; 32];
     for i in 0..32 {
-        out[i] = u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).map_err(|_| StatusCode::BAD_REQUEST)?;
+        out[i] =
+            u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).map_err(|_| StatusCode::BAD_REQUEST)?;
     }
     Ok(out)
 }
@@ -242,7 +243,12 @@ fn roster_from(body: &ComposeBody) -> Result<Vec<Pubkey>, StatusCode> {
     list.iter().map(|s| pk(s)).collect()
 }
 
-fn create_common(owner: Pubkey, body: &ComposeBody, id_hash: [u8; 32], n: u16) -> Result<client::market::state::CreateCommon, StatusCode> {
+fn create_common(
+    owner: Pubkey,
+    body: &ComposeBody,
+    id_hash: [u8; 32],
+    n: u16,
+) -> Result<client::market::state::CreateCommon, StatusCode> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -280,6 +286,7 @@ fn create_common(owner: Pubkey, body: &ComposeBody, id_hash: [u8; 32], n: u16) -
 #[derive(Clone)]
 pub struct OfficialPolicy {
     pub platform: Pubkey,
+    pub keeper: Pubkey,
     pub fee_bps: u16,
     pub fee_timing: u8,
     pub report_window_secs: i64,
@@ -290,20 +297,35 @@ pub struct OfficialPolicy {
 }
 
 fn env_u64(key: &str, default: u64) -> u64 {
-    std::env::var(key).ok().and_then(|s| s.parse().ok()).unwrap_or(default)
+    std::env::var(key)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(default)
 }
 
 fn env_i64(key: &str, default: i64) -> i64 {
-    std::env::var(key).ok().and_then(|s| s.parse().ok()).unwrap_or(default)
+    std::env::var(key)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(default)
 }
 
 pub fn official_policy() -> Result<OfficialPolicy, StatusCode> {
     let platform = official_platform()?;
+    let keeper = match std::env::var("KEEPER_PUBKEY") {
+        Ok(s) if !s.trim().is_empty() => pk(s.trim())?,
+        _ => platform,
+    };
     Ok(OfficialPolicy {
         platform,
+        keeper,
         // Default 1%: covers Keeper `sync_vault` gas after undelegate (see CLI keeper).
         fee_bps: env_u64("PROTOCOL_FEE_BPS", 100).min(10_000) as u16,
-        fee_timing: if env_u64("PROTOCOL_FEE_TIMING", 0) == 1 { 1 } else { 0 },
+        fee_timing: if env_u64("PROTOCOL_FEE_TIMING", 0) == 1 {
+            1
+        } else {
+            0
+        },
         report_window_secs: env_i64("PROTOCOL_REPORT_WINDOW_SECS", 86_400).max(1),
         challenge_secs: env_i64("PROTOCOL_CHALLENGE_SECS", 3_600).max(1),
         committee_bond: env_u64("PROTOCOL_COMMITTEE_BOND", 100).max(1),
@@ -313,7 +335,7 @@ pub fn official_policy() -> Result<OfficialPolicy, StatusCode> {
 }
 
 thread_local! {
-    static LIVE_POLICY: std::cell::RefCell<Option<OfficialPolicy>> = std::cell::RefCell::new(None);
+    static LIVE_POLICY: std::cell::RefCell<Option<OfficialPolicy>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Indexed Protocol PDA when present; else operator env (`PLATFORM_PUBKEY` / `PROTOCOL_*`).
@@ -323,6 +345,11 @@ pub fn live_policy(store: &crate::store::MemoryStore) -> Result<OfficialPolicy, 
     };
     Ok(OfficialPolicy {
         platform: pk(&p.platform)?,
+        keeper: if p.keeper.trim().is_empty() {
+            pk(&p.platform)?
+        } else {
+            pk(&p.keeper)?
+        },
         fee_bps: p.fee_bps,
         fee_timing: p.fee_timing,
         report_window_secs: p.report_window_secs.max(1),
@@ -353,6 +380,7 @@ fn active_policy() -> Result<OfficialPolicy, StatusCode> {
 fn protocol_args(pol: &OfficialPolicy) -> client::market::state::ProtocolArgs {
     client::market::state::ProtocolArgs {
         platform: pol.platform,
+        keeper: pol.keeper,
         fee_bps: pol.fee_bps,
         fee_timing: pol.fee_timing,
         report_window_secs: pol.report_window_secs,
@@ -376,14 +404,15 @@ fn official_platform() -> Result<Pubkey, StatusCode> {
     Err(StatusCode::SERVICE_UNAVAILABLE)
 }
 
-fn platform_pubkey(_owner: Pubkey, _body: &ComposeBody) -> Result<Pubkey, StatusCode> {
-    official_platform()
-}
-
 /// `claim_fees` / `cover_lp_loss` must be signed by `Market.platform`.
 /// `pay_surplus_platform` credits that vault; the connected `owner` need not be it.
 fn platform_authority(body: &ComposeBody, owner: Pubkey) -> Result<Pubkey, StatusCode> {
-    let Some(p) = body.platform.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+    let Some(p) = body
+        .platform
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    else {
         return Ok(owner);
     };
     let platform = pk(p)?;
@@ -393,9 +422,17 @@ fn platform_authority(body: &ComposeBody, owner: Pubkey) -> Result<Pubkey, Statu
     Ok(platform)
 }
 
-fn interval_bounds(body: &ComposeBody, family: u8) -> (i128, i128) {
+fn interval_n(body: &ComposeBody) -> Result<u16, StatusCode> {
+    let n = body.n.unwrap_or(256);
+    if !(32..=1024).contains(&n) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(n)
+}
+
+fn interval_bounds(body: &ComposeBody, family: u8) -> Result<(i128, i128), StatusCode> {
     let milli = body.milli.unwrap_or(false);
-    let n = body.n.unwrap_or(if milli { 256 } else { 8 });
+    let n = interval_n(body)?;
     let (def_min, def_max) = if family == 2 && milli {
         (10_000_000, 250_000_000)
     } else if milli {
@@ -403,33 +440,25 @@ fn interval_bounds(body: &ComposeBody, family: u8) -> (i128, i128) {
     } else {
         (0, i64::from(n))
     };
-    (
+    Ok((
         q_scaled(body.x_min.unwrap_or(def_min), milli),
         q_scaled(body.x_max.unwrap_or(def_max), milli),
-    )
+    ))
 }
 
-fn settle_grid(market: Pubkey, body: &ComposeBody) -> Pubkey {
+fn settle_grid(market: Pubkey, body: &ComposeBody) -> Result<Pubkey, StatusCode> {
     if let Some(ix) = body.ix {
-        return client::grid_shard_pda(&market, ix);
+        return Ok(client::grid_shard_pda(&market, ix));
     }
     let n = body.n.unwrap_or(0);
     if n < 2 {
-        return client::grid_pda(&market);
+        return Ok(client::grid_pda(&market));
     }
     let o = outcome_from(body);
-    let (extra_a, extra_b) = interval_bounds(body, o.family);
-    client::winning_shard(
-        market,
-        n,
-        o.family,
-        10,
-        extra_a,
-        extra_b,
-        o.kind,
-        o.a,
-        o.b,
-    )
+    let (extra_a, extra_b) = interval_bounds(body, o.family)?;
+    Ok(client::winning_shard(
+        market, n, o.family, 10, extra_a, extra_b, o.kind, o.a, o.b,
+    ))
 }
 
 fn outcome_from(body: &ComposeBody) -> client::resolution::Outcome {
@@ -460,7 +489,7 @@ pub fn is_sell_op(op: &str) -> bool {
 
 fn mask_hex(s: &str) -> Result<Vec<u8>, StatusCode> {
     let h = s.trim().trim_start_matches("0x");
-    if h.len() % 2 != 0 {
+    if !h.len().is_multiple_of(2) {
         return Err(StatusCode::BAD_REQUEST);
     }
     (0..h.len())
@@ -475,17 +504,31 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
     }
     let owner = pk(&body.owner)?;
     match body.op.as_str() {
-        "deposit" => Ok(client::deposit(owner, body.amount.ok_or(StatusCode::BAD_REQUEST)?)),
-        "withdraw" => Ok(client::withdraw(owner, body.amount.ok_or(StatusCode::BAD_REQUEST)?)),
+        "deposit" => Ok(client::deposit(
+            owner,
+            body.amount.ok_or(StatusCode::BAD_REQUEST)?,
+        )),
+        "withdraw" => Ok(client::withdraw(
+            owner,
+            body.amount.ok_or(StatusCode::BAD_REQUEST)?,
+        )),
         "create_ata" => Ok(client::create_ata(owner, owner)),
         "vault_init" | "initialize_vault" => Ok(client::initialize_vault(owner)),
         "init_committee" => {
             let members = roster_from(body)?;
-            Ok(client::init_committee(owner, members, body.m.unwrap_or(1).max(1)))
+            Ok(client::init_committee(
+                owner,
+                members,
+                body.m.unwrap_or(1).max(1),
+            ))
         }
         "set_roster" => {
             let members = roster_from(body)?;
-            Ok(client::set_roster(owner, members, body.m.unwrap_or(1).max(1)))
+            Ok(client::set_roster(
+                owner,
+                members,
+                body.m.unwrap_or(1).max(1),
+            ))
         }
         "init_protocol" => {
             let pol = official_policy()?;
@@ -546,7 +589,8 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
             let kind = body.kind.unwrap_or(0);
             let a = i16::try_from(body.value.unwrap_or(0)).map_err(|_| StatusCode::BAD_REQUEST)?;
-            let b = i16::try_from(body.value_b.unwrap_or(0)).map_err(|_| StatusCode::BAD_REQUEST)?;
+            let b =
+                i16::try_from(body.value_b.unwrap_or(0)).map_err(|_| StatusCode::BAD_REQUEST)?;
             let q = Q64::from_int(body.shares.unwrap_or(1)).raw();
             let nonce = body.nonce.unwrap_or(1);
             let sell = body.op == "sell_skellam_set";
@@ -556,7 +600,9 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                 if t != owner {
                     return Ok(if sell {
                         if on_er {
-                            client::sell_skellam_set_session_er(owner, t, market, kind, a, b, q, nonce)
+                            client::sell_skellam_set_session_er(
+                                owner, t, market, kind, a, b, q, nonce,
+                            )
                         } else {
                             client::sell_skellam_set_session(owner, t, market, kind, a, b, q, nonce)
                         }
@@ -583,7 +629,8 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
             let kind = body.kind.unwrap_or(0);
             let a = i16::try_from(body.value.unwrap_or(0)).map_err(|_| StatusCode::BAD_REQUEST)?;
-            let b = i16::try_from(body.value_b.unwrap_or(0)).map_err(|_| StatusCode::BAD_REQUEST)?;
+            let b =
+                i16::try_from(body.value_b.unwrap_or(0)).map_err(|_| StatusCode::BAD_REQUEST)?;
             Ok(client::payout_skellam_on(
                 owner,
                 market,
@@ -591,7 +638,7 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                 kind,
                 a,
                 b,
-                settle_grid(market, body),
+                settle_grid(market, body)?,
             ))
         }
         "draw_lp" => {
@@ -621,7 +668,12 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
         }
         "pay_surplus_platform" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
-            let dest = match body.platform.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let dest = match body
+                .platform
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 Some(p) => pk(p)?,
                 None => owner,
             };
@@ -629,7 +681,12 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
         }
         "cover_lp_loss" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
-            let lp = match body.trader.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let lp = match body
+                .trader
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 Some(t) => pk(t)?,
                 None => owner,
             };
@@ -640,7 +697,10 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
             ))
         }
         "init_pool" => Ok(client::init_pool(owner)),
-        "fund_pool" => Ok(client::fund_pool(owner, body.amount.ok_or(StatusCode::BAD_REQUEST)?)),
+        "fund_pool" => Ok(client::fund_pool(
+            owner,
+            body.amount.ok_or(StatusCode::BAD_REQUEST)?,
+        )),
         "set_tap" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
             let pol = active_policy()?;
@@ -667,7 +727,7 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                 market,
                 true,
                 body.include_pool.unwrap_or(true),
-                settle_grid(market, body),
+                settle_grid(market, body)?,
             ))
         }
         "buy_set" | "sell_set" => fill_set_from_body(owner, body).map(|mut ixs| ixs.remove(0)),
@@ -679,7 +739,7 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                 market,
                 owner,
                 mask,
-                settle_grid(market, body),
+                settle_grid(market, body)?,
             ))
         }
         "refund" => {
@@ -730,7 +790,10 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
         }
         "prepare_delegate_buffer" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
-            Ok(client::prepare_delegate_buffer(owner, client::grid_pda(&market)))
+            Ok(client::prepare_delegate_buffer(
+                owner,
+                client::grid_pda(&market),
+            ))
         }
         "commit_book" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
@@ -748,7 +811,8 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
             Ok(client::fund_cm(owner, market, body.amount.unwrap_or(0)))
         }
-        "create_skellam" | "create_gaussian" | "create_lognormal" | "create_dirichlet" | "create_bernoulli" => {
+        "create_skellam" | "create_gaussian" | "create_lognormal" | "create_dirichlet"
+        | "create_bernoulli" => {
             if body.members.is_some() || body.committee.is_some() || body.m.is_some() {
                 return Err(StatusCode::BAD_REQUEST);
             }
@@ -768,8 +832,14 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                         score_scope: scope,
                         kickoff_ts: body.close_ts.unwrap_or(0),
                         prior_kind,
-                        lambda_home: q_scaled(body.lambda_home.unwrap_or(if milli { 1_400 } else { 1 }), milli),
-                        lambda_away: q_scaled(body.lambda_away.unwrap_or(if milli { 1_100 } else { 1 }), milli),
+                        lambda_home: q_scaled(
+                            body.lambda_home.unwrap_or(if milli { 1_400 } else { 1 }),
+                            milli,
+                        ),
+                        lambda_away: q_scaled(
+                            body.lambda_away.unwrap_or(if milli { 1_100 } else { 1 }),
+                            milli,
+                        ),
                         dc_rho: q_scaled(dc, milli),
                     };
                     Ok(client::create_skellam(owner, id_hash, n, args))
@@ -778,7 +848,7 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                     let family = if body.op == "create_lognormal" { 2 } else { 1 };
                     let id_hash = client::market::ids::interval(family, &topic, &tag);
                     let milli = body.milli.unwrap_or(false);
-                    let n = body.n.unwrap_or(if milli { 256 } else { 8 });
+                    let n = interval_n(body)?;
                     let (def_min, def_max, def_mu, def_sigma) = if family == 2 && milli {
                         (10_000_000, 250_000_000, 11_082, 250)
                     } else if milli {
@@ -802,7 +872,9 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
                     }
                 }
                 "create_dirichlet" => {
-                    let layout = body.layout.unwrap_or(client::market::state::DIRICHLET_ATOMS);
+                    let layout = body
+                        .layout
+                        .unwrap_or(client::market::state::DIRICHLET_ATOMS);
                     let top_n = body.top_n.unwrap_or(0);
                     let bins = body.bins.unwrap_or(0);
                     let id_hash = client::market::ids::dirichlet(&topic, layout, top_n, bins);
@@ -922,7 +994,11 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
         }
         "slash_committee_bond" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
-            let committee = pk(body.trader.as_deref().or(body.authority.as_deref()).ok_or(StatusCode::BAD_REQUEST)?)?;
+            let committee = pk(body
+                .trader
+                .as_deref()
+                .or(body.authority.as_deref())
+                .ok_or(StatusCode::BAD_REQUEST)?)?;
             Ok(client::slash_committee_bond(owner, market, committee))
         }
         "release_committee_bond" => {
@@ -950,7 +1026,11 @@ pub fn build(body: &ComposeBody) -> Result<Instruction, StatusCode> {
         }
         "cancel_unfilled" => {
             let market = pk(body.market.as_deref().ok_or(StatusCode::BAD_REQUEST)?)?;
-            Ok(client::cancel_unfilled(owner, market, body.layer.unwrap_or(1)))
+            Ok(client::cancel_unfilled(
+                owner,
+                market,
+                body.layer.unwrap_or(1),
+            ))
         }
         _ => Err(StatusCode::BAD_REQUEST),
     }
@@ -1051,8 +1131,14 @@ mod tests {
         })
         .unwrap();
         assert_eq!(a.data, b.data);
-        assert!(a.accounts.iter().any(|m| m.pubkey == client::session_pda(&owner)));
-        assert!(a.accounts.iter().any(|m| m.pubkey == client::session_token_v2_pda(&owner, &trader)));
+        assert!(a
+            .accounts
+            .iter()
+            .any(|m| m.pubkey == client::session_pda(&owner)));
+        assert!(a
+            .accounts
+            .iter()
+            .any(|m| m.pubkey == client::session_token_v2_pda(&owner, &trader)));
     }
 
     #[test]
@@ -1171,7 +1257,7 @@ mod tests {
             family: Some(1),
             kind: Some(1),
             milli: Some(true),
-            n: Some(16),
+            n: Some(32),
             value: Some(2_400),
             x_min: Some(-2_000),
             x_max: Some(12_000),
@@ -1182,8 +1268,14 @@ mod tests {
         assert_eq!(ixs[0], client::init_pool(owner));
         assert_eq!(ixs[1], client::open_tap(owner, market));
         let settle = &ixs[2];
-        assert!(settle.accounts.iter().any(|m| m.pubkey == client::board_tap(&market)));
-        assert!(settle.accounts.iter().any(|m| m.pubkey == client::adjust_pool()));
+        assert!(settle
+            .accounts
+            .iter()
+            .any(|m| m.pubkey == client::board_tap(&market)));
+        assert!(settle
+            .accounts
+            .iter()
+            .any(|m| m.pubkey == client::adjust_pool()));
         // Explicit opt-out still produces the bare instruction.
         let bare = build_ixs(&ComposeBody {
             include_pool: Some(false),
@@ -1191,7 +1283,10 @@ mod tests {
         })
         .unwrap();
         assert_eq!(bare.len(), 1);
-        assert!(!bare[0].accounts.iter().any(|m| m.pubkey == client::board_tap(&market)));
+        assert!(!bare[0]
+            .accounts
+            .iter()
+            .any(|m| m.pubkey == client::board_tap(&market)));
     }
 
     #[test]
@@ -1332,6 +1427,43 @@ mod tests {
             m: Some(1),
             close_ts: Some(1_900_000_000),
             report_open_ts: Some(1_900_000_000),
+            ..Default::default()
+        })
+        .is_err());
+    }
+
+    #[test]
+    fn omitted_interval_grid_defaults_to_256_and_rejects_below_32() {
+        let owner = Pubkey::new_unique();
+        let ix = build(&ComposeBody {
+            op: "create_gaussian".into(),
+            owner: owner.to_string(),
+            topic: Some("grid".into()),
+            tag: Some("omit".into()),
+            close_ts: Some(1_900_000_000),
+            report_open_ts: Some(1_900_000_000),
+            ..Default::default()
+        })
+        .unwrap();
+        let n = u16::from_le_bytes([ix.data[40], ix.data[41]]);
+        assert_eq!(n, 256);
+        assert!(build(&ComposeBody {
+            op: "create_lognormal".into(),
+            owner: owner.to_string(),
+            topic: Some("grid".into()),
+            tag: Some("small".into()),
+            n: Some(8),
+            close_ts: Some(1_900_000_000),
+            report_open_ts: Some(1_900_000_000),
+            ..Default::default()
+        })
+        .is_err());
+        assert!(build(&ComposeBody {
+            op: "begin_settle".into(),
+            owner: owner.to_string(),
+            market: Some(Pubkey::new_unique().to_string()),
+            family: Some(1),
+            n: Some(8),
             ..Default::default()
         })
         .is_err());
@@ -1547,7 +1679,10 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        assert_eq!(cover.program_id, client::pay_surplus_cover(market).program_id);
+        assert_eq!(
+            cover.program_id,
+            client::pay_surplus_cover(market).program_id
+        );
         let plat = build(&ComposeBody {
             op: "pay_surplus_platform".into(),
             owner: owner.to_string(),
@@ -1599,6 +1734,9 @@ mod tests {
             ..Default::default()
         })
         .unwrap();
-        assert_eq!(fees.program_id, client::claim_fees(owner, market).program_id);
+        assert_eq!(
+            fees.program_id,
+            client::claim_fees(owner, market).program_id
+        );
     }
 }

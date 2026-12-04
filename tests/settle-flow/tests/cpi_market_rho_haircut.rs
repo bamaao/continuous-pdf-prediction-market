@@ -10,11 +10,11 @@ use solana_sdk::account::Account;
 use solana_sdk::clock::Clock;
 use solana_sdk::pubkey::Pubkey;
 use solana_sdk::signature::{Keypair, Signer};
-use solana_sdk::system_instruction;
-use solana_sdk::system_program;
 use solana_sdk::transaction::Transaction;
+use solana_system_interface::instruction as system_instruction;
+use solana_system_interface::program as system_program;
 
-const N: u16 = 8;
+const N: u16 = 32;
 const C_M: u64 = 0;
 const Q_A: i64 = 60;
 const Q_B: i64 = 40;
@@ -24,7 +24,7 @@ fn q(n: i64) -> i128 {
 }
 
 fn mask_cell0() -> Vec<u8> {
-    vec![0b0000_0001]
+    vec![0b0000_0001, 0, 0, 0]
 }
 
 fn pack_mint(authority: &Pubkey) -> Vec<u8> {
@@ -165,7 +165,8 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
     .await;
 
     for owner in [&creator, &alice, &bob] {
-        let (user, _) = Pubkey::find_program_address(&[vault::USER_SEED, owner.pubkey().as_ref()], &vault::ID);
+        let (user, _) =
+            Pubkey::find_program_address(&[vault::USER_SEED, owner.pubkey().as_ref()], &vault::ID);
         send_signed(
             &mut ctx,
             vec![Instruction {
@@ -191,8 +192,12 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
     let topic = *b"us-cpi-yoy______________________";
     let tag = *b"first-print_____________________";
     let id_hash = market::ids::interval(1, &topic, &tag);
-    let (market_pda, _) = Pubkey::find_program_address(&[market::state::MARKET_SEED, &id_hash], &market::ID);
-    let (grid_pda, _) = Pubkey::find_program_address(&[market::state::GRID_SEED, market_pda.as_ref()], &market::ID);
+    let (market_pda, _) =
+        Pubkey::find_program_address(&[market::state::MARKET_SEED, &id_hash], &market::ID);
+    let (grid_pda, _) = Pubkey::find_program_address(
+        &[market::state::GRID_SEED, market_pda.as_ref()],
+        &market::ID,
+    );
 
     let common = market::state::CreateCommon {
         id_hash,
@@ -224,27 +229,9 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
         sigma: q(2),
     };
 
-    let (committee, _) = Pubkey::find_program_address(&[market::state::COMMITTEE_SEED], &market::ID);
-    send_signed(
-        &mut ctx,
-        vec![Instruction {
-            program_id: market::ID,
-            accounts: market::accounts::InitCommittee {
-                authority: creator.pubkey(),
-                committee,
-                system_program: system_program::ID,
-            }
-            .to_account_metas(None),
-            data: market::instruction::InitCommittee {
-                members: vec![creator.pubkey()],
-                m: 1,
-            }
-            .data(),
-        }],
-        &[&creator],
-    )
-    .await;
-
+    let (protocol, _) = Pubkey::find_program_address(&[market::state::PROTOCOL_SEED], &market::ID);
+    let (committee, _) =
+        Pubkey::find_program_address(&[market::state::COMMITTEE_SEED], &market::ID);
     send_signed(
         &mut ctx,
         vec![client::init_protocol(
@@ -258,8 +245,29 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
                 committee_bond: 1,
                 tap_cap_max: 0,
                 alpha_r_bps: 7_000,
+                keeper: creator.pubkey(),
             },
         )],
+        &[&creator],
+    )
+    .await;
+    send_signed(
+        &mut ctx,
+        vec![Instruction {
+            program_id: market::ID,
+            accounts: market::accounts::InitCommittee {
+                authority: creator.pubkey(),
+                protocol,
+                committee,
+                system_program: system_program::ID,
+            }
+            .to_account_metas(None),
+            data: market::instruction::InitCommittee {
+                members: vec![creator.pubkey()],
+                m: 1,
+            }
+            .data(),
+        }],
         &[&creator],
     )
     .await;
@@ -287,7 +295,8 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
     )
     .await;
 
-    let (board, _) = Pubkey::find_program_address(&[vault::BOARD_SEED, market_pda.as_ref()], &vault::ID);
+    let (board, _) =
+        Pubkey::find_program_address(&[vault::BOARD_SEED, market_pda.as_ref()], &vault::ID);
     let (creator_vault, _) =
         Pubkey::find_program_address(&[vault::USER_SEED, creator.pubkey().as_ref()], &vault::ID);
     send_signed(
@@ -326,7 +335,10 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
         .await;
     }
 
-    let (record, _) = Pubkey::find_program_address(&[resolution::RES_SEED, market_pda.as_ref()], &resolution::ID);
+    let (record, _) = Pubkey::find_program_address(
+        &[resolution::RES_SEED, market_pda.as_ref()],
+        &resolution::ID,
+    );
     send_signed(
         &mut ctx,
         vec![Instruction {
@@ -357,9 +369,11 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
         &mut ctx,
         vec![Instruction {
             program_id: resolution::ID,
-            accounts: resolution::accounts::MutRecord {
+            accounts: resolution::accounts::SubmitRecord {
                 reporter: creator.pubkey(),
                 record,
+                market: market_pda,
+                bond: client::committee_bond_pda(&market_pda),
             }
             .to_account_metas(None),
             data: resolution::instruction::SubmitResult {
@@ -381,6 +395,7 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
                 reporter: creator.pubkey(),
                 record,
                 market: market_pda,
+                market_program: market::ID,
             }
             .to_account_metas(None),
             data: resolution::instruction::Finalize {}.data(),
@@ -391,24 +406,7 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
 
     send_signed(
         &mut ctx,
-        vec![Instruction {
-            program_id: vault::ID,
-            accounts: {
-                let mut metas = vault::accounts::BeginSettle {
-                    board,
-                    market: market_pda,
-                    grid: grid_pda,
-                    record,
-                    risk_book: None,
-                    pool: None,
-                    tap: None,
-                }
-                .to_account_metas(None);
-                metas.retain(|m| m.pubkey != Pubkey::default());
-                metas
-            },
-            data: vault::instruction::BeginSettle {}.data(),
-        }],
+        vec![client::begin_settle_on(market_pda, true, false, grid_pda)],
         &[],
     )
     .await;
@@ -436,8 +434,10 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
             ],
             &market::ID,
         );
-        let (uv, _) = Pubkey::find_program_address(&[vault::USER_SEED, trader.pubkey().as_ref()], &vault::ID);
-        let (claim, _) = Pubkey::find_program_address(&[vault::CLAIM_SEED, pos.as_ref()], &vault::ID);
+        let (uv, _) =
+            Pubkey::find_program_address(&[vault::USER_SEED, trader.pubkey().as_ref()], &vault::ID);
+        let (claim, _) =
+            Pubkey::find_program_address(&[vault::CLAIM_SEED, pos.as_ref()], &vault::ID);
         send_signed(
             &mut ctx,
             vec![Instruction {
@@ -468,7 +468,10 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
     }
 
     let (pay_a, pay_b) = (paid[0], paid[1]);
-    assert!(pay_a > 0 && pay_b > 0, "both winners must be paid (no FIFO)");
+    assert!(
+        pay_a > 0 && pay_b > 0,
+        "both winners must be paid (no FIFO)"
+    );
     assert!(pay_a + pay_b <= board_acc.c_max);
     // Same ρ: 60:40 = 3:2, allow 1-unit dust from ⌊ρq⌋.
     assert!((pay_a as i64) * 2 - (pay_b as i64) * 3 <= 2);
@@ -476,5 +479,4 @@ async fn deposit_create_cpi_buy_submit_settle_same_rho() {
     // FIFO would dump C_max onto the first fill.
     assert!(pay_a < board_acc.c_max);
     assert!(pay_b < board_acc.c_max);
-
 }

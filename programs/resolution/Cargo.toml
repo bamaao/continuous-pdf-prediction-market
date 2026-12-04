@@ -18,3 +18,9 @@ cpi = ["no-entrypoint"]
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 market = { path = "../market", default-features = false, features = ["cpi"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(feature, values("anchor-debug", "no-idl", "no-log-ix-name", "custom-heap", "custom-panic"))',
+    'cfg(target_os, values("solana"))',
+] }

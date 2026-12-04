@@ -86,10 +86,15 @@ fn receipt_key(owner: &str, market: &str, nonce: u64) -> String {
 
 pub fn reject_secrets(v: &serde_json::Value) -> bool {
     match v {
-        serde_json::Value::Object(m) => m.keys().any(|k| {
-            let k = k.to_ascii_lowercase();
-            k.contains("private") || k.contains("secret") || k.contains("mnemonic") || k == "keypair"
-        }) || m.values().any(reject_secrets),
+        serde_json::Value::Object(m) => {
+            m.keys().any(|k| {
+                let k = k.to_ascii_lowercase();
+                k.contains("private")
+                    || k.contains("secret")
+                    || k.contains("mnemonic")
+                    || k == "keypair"
+            }) || m.values().any(reject_secrets)
+        }
         serde_json::Value::Array(a) => a.iter().any(reject_secrets),
         _ => false,
     }
@@ -103,7 +108,12 @@ pub fn router_with_journal(rpc: String, receipt_dir: PathBuf, journal: Option<Jo
     router_with_er(rpc, String::new(), receipt_dir, journal)
 }
 
-pub fn router_with_er(rpc: String, er_rpc: String, receipt_dir: PathBuf, journal: Option<Journal>) -> Router {
+pub fn router_with_er(
+    rpc: String,
+    er_rpc: String,
+    receipt_dir: PathBuf,
+    journal: Option<Journal>,
+) -> Router {
     let store = FileStore::open(&receipt_dir).expect("receipt dir");
     Router::new()
         .route("/v1/health", get(health))
@@ -135,9 +145,13 @@ async fn submit(
     if reject_secrets(&raw) {
         return Err((StatusCode::BAD_REQUEST, "secrets rejected".into()));
     }
-    let body: SubmitBody = serde_json::from_value(raw).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let body: SubmitBody =
+        serde_json::from_value(raw).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     if body.owner.is_empty() || body.market.is_empty() || body.nonce == 0 {
-        return Err((StatusCode::BAD_REQUEST, "owner, market, nonce required".into()));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "owner, market, nonce required".into(),
+        ));
     }
     if !st.limit.allow(&body.owner) {
         return Err((StatusCode::TOO_MANY_REQUESTS, "rate limited".into()));
@@ -148,7 +162,8 @@ async fn submit(
     if bytes.len() > MAX_TX_BYTES {
         return Err((StatusCode::BAD_REQUEST, "tx too large".into()));
     }
-    let tx: Transaction = bincode::deserialize(&bytes).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
+    let tx: Transaction =
+        bincode::deserialize(&bytes).map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
     if tx.signatures.is_empty() {
         return Err((StatusCode::BAD_REQUEST, "unsigned tx".into()));
     }
@@ -183,7 +198,9 @@ async fn submit(
     let st2 = st.clone();
     let key2 = key.clone();
     tokio::spawn(async move {
-        tokio::task::spawn_blocking(move || forward(st2, key2)).await.ok();
+        tokio::task::spawn_blocking(move || forward(st2, key2))
+            .await
+            .ok();
     });
     Ok(Json(rec))
 }
@@ -206,7 +223,9 @@ fn rpc_for_market(st: &AppState, market: &str) -> RpcClient {
 }
 
 fn forward(st: AppState, key: String) {
-    let Some(row) = st.store.get(&key) else { return };
+    let Some(row) = st.store.get(&key) else {
+        return;
+    };
     if row.receipt.status == "confirmed" {
         return;
     }
@@ -270,8 +289,12 @@ fn mark_failed(st: &AppState, key: &str, mut row: Stored, err: &str) {
     let _ = st.store.put(key, row);
 }
 
-async fn receipt(State(st): State<AppState>, Query(q): Query<ReceiptQ>) -> Result<Json<Receipt>, StatusCode> {
-    if let (Some(owner), Some(market), Some(nonce)) = (q.owner.as_ref(), q.market.as_ref(), q.nonce) {
+async fn receipt(
+    State(st): State<AppState>,
+    Query(q): Query<ReceiptQ>,
+) -> Result<Json<Receipt>, StatusCode> {
+    if let (Some(owner), Some(market), Some(nonce)) = (q.owner.as_ref(), q.market.as_ref(), q.nonce)
+    {
         if let Some(row) = st.store.get(&receipt_key(owner, market, nonce)) {
             return Ok(Json(row.receipt));
         }
@@ -279,12 +302,16 @@ async fn receipt(State(st): State<AppState>, Query(q): Query<ReceiptQ>) -> Resul
     if let Some(sig) = q.sig.as_ref() {
         let rpc = rpc_for_market(&st, q.market.as_deref().unwrap_or(""));
         let parsed = Signature::from_str(sig).map_err(|_| StatusCode::BAD_REQUEST)?;
-        let statuses = rpc.get_signature_statuses(&[parsed]).map_err(|_| StatusCode::BAD_GATEWAY)?;
+        let statuses = rpc
+            .get_signature_statuses(&[parsed])
+            .map_err(|_| StatusCode::BAD_GATEWAY)?;
         let confirmed = statuses
             .value
             .first()
             .and_then(|s| s.as_ref())
-            .map(|s| s.satisfies_commitment(solana_sdk::commitment_config::CommitmentConfig::confirmed()))
+            .map(|s| {
+                s.satisfies_commitment(solana_sdk::commitment_config::CommitmentConfig::confirmed())
+            })
             .unwrap_or(false);
         return Ok(Json(Receipt {
             status: if confirmed { "confirmed" } else { "pending" }.into(),
@@ -309,7 +336,10 @@ mod tests {
     use tower::ServiceExt;
 
     fn tmp_dir() -> PathBuf {
-        let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
         let p = std::env::temp_dir().join(format!("cpm-gw-{n}"));
         std::fs::create_dir_all(&p).unwrap();
         p
@@ -380,7 +410,8 @@ mod tests {
             .unwrap();
         let status = res.status();
         let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| serde_json::json!({ "raw": String::from_utf8_lossy(&bytes) }));
+        let v: serde_json::Value = serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| serde_json::json!({ "raw": String::from_utf8_lossy(&bytes) }));
         (status, v)
     }
 

@@ -2,16 +2,15 @@
 //! $L=E(x^*)$, $C_{\max}=R_{\mathrm{net}}+C_R^{\mathrm{final}}+C_P^{\mathrm{alloc}}$, one global $\rho$.
 
 use crate::views::{
-    Layer, Market, Position, Quote, Resolution, RiskBook, PHASE_FAILED, PHASE_FINALIZED, PHASE_VOIDED,
-    STATUS_SETTLED, STATUS_VOID,
+    Layer, Market, Position, Quote, Resolution, RiskBook, PHASE_FAILED, PHASE_FINALIZED,
+    PHASE_VOIDED, STATUS_SETTLED, STATUS_VOID,
 };
 use crate::{accounting, VaultError};
 use anchor_lang::prelude::*;
 use math::football;
 use math::outcome::outcome_cell;
 use math::settle::{
-    c_max, c_p_alloc, payout_floor, r_net, recovery_rate, surplus, surplus_parts, surplus_split, ticket_face,
-    usdc,
+    c_max, c_p_alloc, payout_floor, r_net, recovery_rate, surplus, surplus_split, ticket_face, usdc,
 };
 use math::{sort_bids, waterfall_pay, Bid, Q64};
 
@@ -24,7 +23,7 @@ pub struct Board {
     pub market: Pubkey,
     pub c_m_locked: u64,
     pub trading_revenue: u64,
-    /// Mirrors `Market.cost_basis` (Σ `cost_paid`). VOID uses ρ = min(1, R / basis).
+    /// Mirrors `Market.cost_basis` (Σ `cost_paid`). A void refunds that basis and does not write ρ.
     pub cost_basis: u64,
     pub fees_accrued: u64,
     pub premium_payable: u64,
@@ -131,7 +130,12 @@ pub fn fund_cm_inner(
     Ok(())
 }
 
-pub fn credit_trade_inner(board: &mut Board, user: &mut crate::UserVault, cost: u64, fee: u64) -> Result<()> {
+pub fn credit_trade_inner(
+    board: &mut Board,
+    user: &mut crate::UserVault,
+    cost: u64,
+    fee: u64,
+) -> Result<()> {
     require!(board.phase == BOARD_IDLE, VaultError::AlreadySettled);
     let pay = cost.checked_add(fee).ok_or(VaultError::Overflow)?;
     require!(pay > 0, VaultError::ZeroAmount);
@@ -154,7 +158,10 @@ pub fn credit_er_trade_inner(
     require!(board.phase == BOARD_IDLE, VaultError::AlreadySettled);
     let pay = cost.checked_add(fee).ok_or(VaultError::Overflow)?;
     require!(pay > 0, VaultError::ZeroAmount);
-    require!(user.trade_pending >= pay, VaultError::InsufficientTradePending);
+    require!(
+        user.trade_pending >= pay,
+        VaultError::InsufficientTradePending
+    );
     user.trade_pending = accounting::release(user.trade_pending, pay)?;
     let locked = accounting::locked(user.reserved, user.trade_pending)?;
     user.available = accounting::debit_available(user.available, locked, pay)?;
@@ -175,10 +182,22 @@ pub fn refund_trade_inner(
     require!(board.phase == BOARD_IDLE, VaultError::AlreadySettled);
     require!(cost > 0, VaultError::ZeroAmount);
     require!(basis_cut <= cost, VaultError::BadSettle);
-    require!(board.trading_revenue >= cost, VaultError::InsufficientAvailable);
-    require!(board.cost_basis >= basis_cut, VaultError::InsufficientAvailable);
-    board.trading_revenue = board.trading_revenue.checked_sub(cost).ok_or(VaultError::Overflow)?;
-    board.cost_basis = board.cost_basis.checked_sub(basis_cut).ok_or(VaultError::Overflow)?;
+    require!(
+        board.trading_revenue >= cost,
+        VaultError::InsufficientAvailable
+    );
+    require!(
+        board.cost_basis >= basis_cut,
+        VaultError::InsufficientAvailable
+    );
+    board.trading_revenue = board
+        .trading_revenue
+        .checked_sub(cost)
+        .ok_or(VaultError::Overflow)?;
+    board.cost_basis = board
+        .cost_basis
+        .checked_sub(basis_cut)
+        .ok_or(VaultError::Overflow)?;
     user.available = crate::accounting::credit(user.available, cost)?;
     Ok(())
 }
@@ -218,14 +237,20 @@ pub fn parse_grid_meta(data: &[u8]) -> Result<(Pubkey, u16, u16)> {
 
 /// Live trading grid PDA only — rejects `gdump` and any other market-owned account.
 pub fn require_grid_pda(grid_key: &Pubkey, market: &Pubkey, start: u16) -> Result<()> {
-    require!(start % GRID_SHARD_CELLS == 0, VaultError::BadSettle);
+    require!(
+        start.is_multiple_of(GRID_SHARD_CELLS),
+        VaultError::BadSettle
+    );
     let ix = start / GRID_SHARD_CELLS;
     let expected = if ix == 0 {
         Pubkey::find_program_address(&[GRID_SEED, market.as_ref()], &crate::views::MARKET_ID).0
     } else {
         let ix_u8 = u8::try_from(ix).map_err(|_| error!(VaultError::BadSettle))?;
-        Pubkey::find_program_address(&[GRID_SEED, market.as_ref(), &[ix_u8]], &crate::views::MARKET_ID)
-            .0
+        Pubkey::find_program_address(
+            &[GRID_SEED, market.as_ref(), &[ix_u8]],
+            &crate::views::MARKET_ID,
+        )
+        .0
     };
     require_keys_eq!(*grid_key, expected, VaultError::WrongBoard);
     Ok(())
@@ -235,7 +260,10 @@ pub fn require_grid_pda(grid_key: &Pubkey, market: &Pubkey, start: u16) -> Resul
 pub fn parse_grid_exposure(data: &[u8], cell: usize) -> Result<i128> {
     let (_, n, start) = parse_grid_meta(data)?;
     let nu = n as usize;
-    require!(cell >= start as usize && cell < start as usize + nu, VaultError::BadOutcome);
+    require!(
+        cell >= start as usize && cell < start as usize + nu,
+        VaultError::BadOutcome
+    );
     let cell = cell - start as usize;
     require!(data.len() >= 77 + 64 * nu, VaultError::BadSettle);
     let p0_len = u32::from_le_bytes(
@@ -369,7 +397,11 @@ pub fn draw_c_p(
     Ok(alloc)
 }
 
-pub fn fund_pool_inner(pool: &mut AdjustPool, user: &mut crate::UserVault, amount: u64) -> Result<()> {
+pub fn fund_pool_inner(
+    pool: &mut AdjustPool,
+    user: &mut crate::UserVault,
+    amount: u64,
+) -> Result<()> {
     require!(amount > 0, VaultError::ZeroAmount);
     let locked = accounting::locked(user.reserved, user.trade_pending)?;
     user.available = accounting::debit_available(user.available, locked, amount)?;
@@ -414,12 +446,10 @@ pub fn compute_refund(board: &mut Board, market: &Market, record: &Resolution) -
             && board.cost_basis == market.cost_basis,
         VaultError::BoardNotSynced
     );
-    let r = board.trading_revenue;
     let basis = board.cost_basis;
-    // Pro-rata VOID: ρ = min(1, R / Σcost_paid). Avoids first-come drain after profitable sells.
-    board.rho_raw = recovery_rate(q64_usdc(r)?, q64_usdc(basis)?).raw();
+    // ALG-CUS-006. Credit cost paid. Do not write a recovery rate on this path.
     board.liability = basis;
-    board.c_max = r;
+    board.c_max = basis;
     board.phase = BOARD_REFUND;
     board.surplus = 0;
     Ok(())
@@ -457,7 +487,9 @@ pub fn pay_winner_clean(
         return Ok(0);
     }
     let pay = payout_floor(Q64::from_raw(board.rho_raw), face_usdc);
-    board.dust = board.dust.saturating_add(rho_dust(board.rho_raw, face_usdc, pay));
+    board.dust = board
+        .dust
+        .saturating_add(rho_dust(board.rho_raw, face_usdc, pay));
     let fee = if board.fee_timing == 1 && board.fee_bps > 0 && pay > 0 {
         (pay as u128 * board.fee_bps as u128 / 10_000) as u64
     } else {
@@ -495,7 +527,10 @@ pub fn draw_quote(
     lp: &mut crate::UserVault,
 ) -> Result<u64> {
     require!(board.phase == BOARD_SETTLED, VaultError::NotFinalized);
-    require!(layer.market == board.market && quote.market == board.market, VaultError::WrongBoard);
+    require!(
+        layer.market == board.market && quote.market == board.market,
+        VaultError::WrongBoard
+    );
     require!(quote.layer_id == layer.layer_id, VaultError::WrongBoard);
     let slot = quote_slot(layer, quote_key)?;
     require!(slot < 64, VaultError::Overflow);
@@ -507,7 +542,10 @@ pub fn draw_quote(
     require_draw_rank_ready(board, layer, slot)?;
     // Own funds first: trading revenue. Every filled quote may cover the leftover shortfall.
     let own = board.trading_revenue;
-    let need = board.liability.saturating_sub(own).saturating_sub(board.drawn_h);
+    let need = board
+        .liability
+        .saturating_sub(own)
+        .saturating_sub(board.drawn_h);
     let h = quote.filled.min(need);
     require!(h <= quote.capacity, VaultError::Overflow);
     let locked = reserved_for_quote(quote);
@@ -602,8 +640,14 @@ pub fn cover_clawback(lp: &crate::UserVault, share: u64) -> u64 {
     if lp.cover_paid == 0 || share == 0 {
         return 0;
     }
-    let pnl_after = lp.risk_pnl.saturating_add(share.min(i64::MAX as u64) as i64);
-    let loss_after = if pnl_after >= 0 { 0 } else { pnl_after.unsigned_abs() };
+    let pnl_after = lp
+        .risk_pnl
+        .saturating_add(share.min(i64::MAX as u64) as i64);
+    let loss_after = if pnl_after >= 0 {
+        0
+    } else {
+        pnl_after.unsigned_abs()
+    };
     lp.cover_paid.saturating_sub(loss_after).min(share)
 }
 
@@ -628,7 +672,10 @@ pub fn pay_surplus_lp_with_cover(
     }
     let layer = layer.ok_or(error!(VaultError::WrongBoard))?;
     let (share, mark_slot) = if board.liability <= board.trading_revenue {
-        (no_draw_waterfall_share(board, layer, quote_key, quote)?, None)
+        (
+            no_draw_waterfall_share(board, layer, quote_key, quote)?,
+            None,
+        )
     } else {
         draw_surplus_share(board, layer, quote_key, quote, left)?
     };
@@ -689,7 +736,8 @@ fn draw_surplus_share(
         // Consume the slot so a zero-weight quote cannot retry after others pay.
         return Ok((0, Some(slot)));
     }
-    let share = ((board.surplus_r as u128).saturating_mul(quote.filled as u128) / weight_sum) as u64;
+    let share =
+        ((board.surplus_r as u128).saturating_mul(quote.filled as u128) / weight_sum) as u64;
     Ok((share.min(left), Some(slot)))
 }
 
@@ -699,7 +747,7 @@ fn reconstructed_owed(unit: u128, filled: u64) -> u64 {
         return 0;
     }
     let num = unit.saturating_mul(filled as u128);
-    ((num + 999_999) / 1_000_000) as u64
+    num.div_ceil(1_000_000) as u64
 }
 
 fn no_draw_waterfall_share(
@@ -823,10 +871,7 @@ pub fn refund_position_inner(
     if pos.cost_paid == 0 {
         return Ok(0);
     }
-    let back = payout_floor(Q64::from_raw(board.rho_raw), pos.cost_paid);
-    board.dust = board
-        .dust
-        .saturating_add(rho_dust(board.rho_raw, pos.cost_paid, back));
+    let back = pos.cost_paid;
     if back > 0 {
         let next = board
             .paid_users
@@ -899,6 +944,7 @@ mod tests {
     use super::*;
     use crate::views::{FamilyExtra, Outcome};
     use crate::UserVault;
+    use math::settle::surplus_parts;
 
     fn user(available: u64, reserved: u64) -> UserVault {
         UserVault {
@@ -946,12 +992,17 @@ mod tests {
         }
     }
 
-
     fn qkey(n: u8) -> Pubkey {
         Pubkey::new_from_array([n; 32])
     }
 
-    fn layer1(market: Pubkey, quote_key: Pubkey, attachment: u64, thickness: u64, filled: u64) -> Layer {
+    fn layer1(
+        market: Pubkey,
+        quote_key: Pubkey,
+        attachment: u64,
+        thickness: u64,
+        filled: u64,
+    ) -> Layer {
         let mut layer = Layer {
             market,
             attachment,
@@ -997,7 +1048,10 @@ mod tests {
             bump: 0,
         };
         let mut lp = user(0, 0);
-        assert_eq!(pay_premium_inner(&mut b, qk, &quote, &layer, &mut lp).unwrap(), 0);
+        assert_eq!(
+            pay_premium_inner(&mut b, qk, &quote, &layer, &mut lp).unwrap(),
+            0
+        );
         assert_eq!(lp.available, 0);
         assert_eq!(b.paid_premium, 0);
     }
@@ -1121,9 +1175,13 @@ mod tests {
         // Pool missing while cover is outstanding: refuse rather than hand the LP the gain.
         assert!(pay_surplus_lp_with_cover(&mut b, a, &qa, Some(&layer), &mut lp, 0, None).is_err());
         assert_eq!(lp.available, 0);
-        let mut pool = LossPool { available: 0, bump: 0 };
-        let paid = pay_surplus_lp_with_cover(&mut b, a, &qa, Some(&layer), &mut lp, 0, Some(&mut pool))
-            .unwrap();
+        let mut pool = LossPool {
+            available: 0,
+            bump: 0,
+        };
+        let paid =
+            pay_surplus_lp_with_cover(&mut b, a, &qa, Some(&layer), &mut lp, 0, Some(&mut pool))
+                .unwrap();
         assert_eq!(paid, 50);
         assert_eq!(pool.available, 50);
         assert_eq!(lp.available, 0);
@@ -1144,7 +1202,12 @@ mod tests {
         let rho = recovery_rate(Q64::from_int(c as i64), Q64::from_int(100));
         assert!(rho.approx_eq(Q64::from_ratio(2, 5), 1 << 40));
         assert_eq!(
-            usdc(surplus(Q64::from_int(r as i64), Q64::ZERO, Q64::from_int(30), Q64::ONE)),
+            usdc(surplus(
+                Q64::from_int(r as i64),
+                Q64::ZERO,
+                Q64::from_int(30),
+                Q64::ONE
+            )),
             10
         );
         assert_eq!(b.fees_accrued, 7);
@@ -1172,7 +1235,15 @@ mod tests {
         let c = r;
         let rho = recovery_rate(Q64::from_int(c as i64), Q64::from_int(100));
         assert!(rho.approx_eq(Q64::from_ratio(3, 10), 1 << 40));
-        assert_eq!(usdc(surplus(Q64::from_int(r as i64), Q64::ZERO, Q64::from_int(100), rho)), 0);
+        assert_eq!(
+            usdc(surplus(
+                Q64::from_int(r as i64),
+                Q64::ZERO,
+                Q64::from_int(100),
+                rho
+            )),
+            0
+        );
         assert_eq!(b.fees_accrued, 5);
     }
 
@@ -1239,7 +1310,7 @@ mod tests {
         b.phase = BOARD_SETTLED;
         b.c_max = 90;
         b.rho_raw = recovery_rate(Q64::from_int(90), Q64::from_int(100)).raw();
-        let mut pa = Position {
+        let pa = Position {
             market: b.market,
             owner: Pubkey::default(),
             set_hash: [0; 32],
@@ -1418,7 +1489,8 @@ mod tests {
         let r = void_record(b.market);
         compute_refund(&mut b, &m, &r).unwrap();
         assert_eq!(b.phase, BOARD_REFUND);
-        assert_eq!(b.c_max, 50);
+        assert_eq!(b.rho_raw, 0);
+        assert_eq!(b.c_max, 100);
         let pos = Position {
             market: b.market,
             owner: Pubkey::default(),
@@ -1432,8 +1504,8 @@ mod tests {
             vault_owed_credit: 0,
         };
         let mut u = user(0, 0);
-        assert_eq!(refund_position_inner(&mut b, &pos, &mut u).unwrap(), 50);
-        assert_eq!(u.available, 50);
+        assert_eq!(refund_position_inner(&mut b, &pos, &mut u).unwrap(), 100);
+        assert_eq!(u.available, 100);
     }
 
     #[test]
@@ -1446,7 +1518,7 @@ mod tests {
         m.trading_revenue = b.trading_revenue;
         compute_refund(&mut b, &m, &r).unwrap();
         assert_eq!(b.phase, BOARD_REFUND);
-        assert_eq!(b.rho_raw, Q64::ONE.raw());
+        assert_eq!(b.rho_raw, 0);
     }
 
     #[test]
@@ -1762,7 +1834,10 @@ mod tests {
         assert_eq!(pool.available, 30);
         assert_eq!(pool.allocated, 20);
         assert_eq!(tap.allocated, 20);
-        assert_eq!(draw_c_p(30, 40, 0, 0, Some(&mut pool), Some(&mut tap), market).unwrap(), 0);
+        assert_eq!(
+            draw_c_p(30, 40, 0, 0, Some(&mut pool), Some(&mut tap), market).unwrap(),
+            0
+        );
         // No shortfall → omit pool/tap is OK.
         assert_eq!(draw_c_p(30, 40, 0, 0, None, None, market).unwrap(), 0);
         // Shortfall without CP accounts must fail (cannot lock ρ too low forever).
@@ -1906,8 +1981,14 @@ mod tests {
         let mut lp_rich = user(100, 40);
         let mut lp_cheap = user(100, 40);
         assert!(draw_quote(&mut b, &layer, rich, &q_rich, &mut lp_rich).is_err());
-        assert_eq!(draw_quote(&mut b, &layer, cheap, &q_cheap, &mut lp_cheap).unwrap(), 30);
-        assert_eq!(draw_quote(&mut b, &layer, rich, &q_rich, &mut lp_rich).unwrap(), 0);
+        assert_eq!(
+            draw_quote(&mut b, &layer, cheap, &q_cheap, &mut lp_cheap).unwrap(),
+            30
+        );
+        assert_eq!(
+            draw_quote(&mut b, &layer, rich, &q_rich, &mut lp_rich).unwrap(),
+            0
+        );
         assert_eq!(lp_rich.reserved, 0);
         assert_eq!(lp_rich.available, 100);
     }

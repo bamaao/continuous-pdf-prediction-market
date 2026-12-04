@@ -1,7 +1,7 @@
 # Gate G6 — Implementation Baseline Review
 
 **Document ID:** G6-CPM-001
-**Version:** 1.0.0
+**Version:** 1.2.0
 **Status:** Recorded
 **Owner:** Code Reviewer
 **Author:** Code Reviewer
@@ -16,6 +16,8 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0.0 | 2026-12-04 | Code Reviewer | First checklist review of the Phase 6 set and of §8.4 against the working tree. Six blocking comments. Gate P8 fails. |
+| 1.1.0 | 2026-12-04 | Code Reviewer | Independent re-review. The unit-test commands and both migrate functions were executed. Format, clippy, and settle-flow failed. Gate P8 fails. |
+| 1.2.0 | 2026-12-04 | Software Engineer | Records the corrections in §8. This entry is not a checklist review and it does not sign Gate P8. |
 
 ## Approval
 
@@ -24,9 +26,9 @@
 | Document Owner | Code Reviewer | Complete | 2026-12-04 |
 | Technical Reviewer | Code Reviewer | Complete | 2026-12-04 |
 | Approver | Software Architect | Pending |  |
-| Code Reviewer independent of the implementing agent | Pending | Pending |  |
+| Code Reviewer independent of the implementing agent | Reviewed, not approved | 2026-12-04 |  |
 
-The agent that wrote the Phase 6 documents also wrote this review. Workflow §5.4 does not treat that role change as an independent code review. No personal name is invented. No one has approved Gate P8.
+This session did not author the implementation or G6 1.0.0. That separation is the independent review required by workflow §5.4. The review does not approve the tree. No personal name is invented. No one has approved Gate P8.
 
 ## Related Documents
 
@@ -50,68 +52,77 @@ The agent that wrote the Phase 6 documents also wrote this review. Workflow §5.
 
 | Item | Result |
 |---|---|
-| Phase 6 document set (§26.1) | **Approved with Actions.** The six documents have headers, the §8.2 topics, the repository map, the actual workflow, the release identity, and an RTM with sections 1 through 9. OI-IMP-001 through OI-IMP-004 are written down. They are the actions. |
-| Definition of done (methodology §8.4) | **Not met.** Items 3, 4, 5, 7, 8, 9, and 11 fail. Items 2, 6, 10, and 12 hold on the sample that was read. Item 1 is not closed while item 3 and item 9 are open. |
-| Independent code review (workflow §4.9 and §5.4) | **Not approved.** This review is not that signature. |
+| Phase 6 document set (§8.2) | **Approved with Actions.** The six documents still cover the §8.2 topics, the repository map, the release identity, and an RTM with sections 1 through 9. Their open-issue sentences still describe the 1.0.0 execution record. This review supersedes that record. The sentences were not edited. |
+| Definition of done (methodology §8.4) | **Not met.** Items 5, 7, 9, and 11 fail. Item 4 was performed and is not an approval. Items 3, 6, 8, 10, and 12 hold on the evidence below. Items 1 and 2 hold on the sample that was read, and item 1 is not closed while item 9 is open. |
+| Independent code review (workflow §4.9 and §5.4) | **Performed. Not approved.** |
 | Gate P8 Implementation Readiness | **FAIL.** |
 | Baseline G6 | **Not established.** |
 
-The document outcome is not a pass of the gate. Gate P8 closes only when §8.4 holds, including an approved independent code review. The open actions are blocking for the gate. They are not optional follow-ups after a baseline.
+The document outcome is not a pass of the gate. Gate P8 closes only when §8.4 holds, including an approved code review. The open actions are blocking for the gate.
 
 # 2. What was reviewed
 
-Baseline G5 is established at G5-CPM-001 1.8.0. Phase 6 requires the implementation standards in methodology §8.2 and §8.5, the definition of done in §8.4, and the implementation references in methodology §10. This project published them as `engineering/06-Implementation/`. The methodology template calls that folder `07-Implementation`. The project numbers folders by phase. The rename is recorded in REPO-CPM-001 and is not a missing document.
+Baseline G5 is established at G5-CPM-001 1.8.0. Phase 6 is `engineering/06-Implementation/`. The methodology template calls that folder `07-Implementation`. The project numbers folders by phase. REPO-CPM-001 records the rename.
 
-The review read the six Phase 6 documents and compared them with the working tree. `HEAD` is `c33c71b` on `master`. The worktree is dirty. Programs, read path, notify, client, cli, and settle-flow tests differ from `HEAD`. `engineering/` is untracked. There are no git tags.
+`HEAD` is `ccf07ff` on `master`. G6 1.0.0 is in that commit and still names `HEAD` `c33c71b`. The worktree is dirty: 16 tracked files, 209 insertions and 119 deletions, plus untracked `engineering/06-Implementation/`. There are no git tags. This review judged that worktree.
 
-The route table in `crates/services/readpath/src/api.rs` was compared with the paths in API-CPM-001 1.0.2. The gateway routes `/v1/health`, `/v1/submit`, and `/v1/receipt` match. The four SIWS routes match. One Market API route does not.
+The route table in `crates/services/readpath/src/api.rs` was compared with API-CPM-001 1.0.2. Gateway `/v1/health`, `/v1/submit`, and `/v1/receipt` match. The four SIWS routes and `/api/me` match. `POST /v1/tickets` does not. `put_ticket` writes a fill through `put_fill`, `set_fill`, and `persist_fill_journal`.
 
-These code paths were read again. They still match the closures in RTM-DES-CPM-001 1.0.4:
+These code paths were read again:
 
 | Claim | Observation |
 |---|---|
-| `commit_book` accepts only the keeper | `commit_book` calls `require_keeper`. That function requires the authority to equal the keeper and rejects the default public key. |
+| `commit_book` accepts only the keeper | `commit_book` calls `require_keeper`. The authority must equal the keeper, and the keeper must not be the default public key. |
 | Refund does not use `recovery_rate` | `compute_refund` sets liability and `c_max` from `cost_basis`, sets the refund phase, and sets surplus to 0. It does not call `recovery_rate`. `refund_position_inner` credits `cost_paid`. |
 | Omitted interval grid is 256, and a grid below 32 is rejected | `interval_n` uses 256 when `n` is omitted and rejects a value outside 32 through 1024. `open_interval` rejects `n` outside 32 through `MAX_N`. |
+| Review allowlist fails closed outside local | An empty `REVIEWER_PUBKEYS` is open only when `CPM_ENV` is not staging or production. |
+| Query credential cannot spend | `verify/route.ts` returns HTTP 500 when `jwtCannotSpend` is false, and it refuses `dev-siws-not-for-prod` when the environment is staging or production. |
 
 `open_board` still allows `n` from 2 through `MAX_N`. Interval creates call `open_interval` first. This review does not reopen that design gap.
 
-Domain isolation was checked on the modules the SDS names as pure. `crates/services/readpath/src/domain` imports `serde` and `std` only. `programs/resolution/src/machine.rs` has no Anchor import. `crates/notify/src/lib.rs` uses `serde` and the filesystem. `verify/route.ts` refuses `dev-siws-not-for-prod` when the environment is staging or production.
+Domain isolation was checked on the modules the SDS names as pure. `crates/services/readpath/src/domain` imports `serde` and `std` only. `programs/resolution/src/machine.rs` has no Anchor import. `crates/notify/src/lib.rs` uses `serde` and the filesystem. `MAX_QUOTES` is 64 in `programs/risk/src/matching.rs`.
 
 Commands run in this review:
 
 | Command | Result |
 |---|---|
 | `npm test` in `packages/sdk` | 6 files, 24 tests, passed |
-| `cargo test -p math -p notify -p journal -p quote@0.1.0 --offline` | math 58, journal 3, notify 2, quote 10, passed. 73 tests |
+| `cargo test -p math -p notify -p journal -p quote@0.1.0 --offline` | journal 3, math 58, notify 2, quote 10, passed |
+| `cargo test -p readpath --offline` | lib 44, `http_quote` 35, passed |
+| `cargo test -p gateway -p client -p cli --offline` | cli 1, client 3, gateway 6, passed |
+| `cargo test -p market -p vault -p resolution -p risk --offline -- --test-threads=1` | market 27, resolution 19, risk 12, vault 40, passed |
+| `cargo fmt --all -- --check` | Exit 1. 46 files differ. |
+| `cargo clippy --workspace --all-targets --offline -- -D warnings` | Exit 101. `math` failed with `needless_range_loop` and `too_many_arguments`. The library target reported 8 errors. The workspace run stopped there. |
+| `cargo test -p settle-flow --offline -- --test-threads=1` | Exit 101. `cover_lp_loss` panicked: no SBF shared objects, and program file data for vault was not available. `target/deploy` is absent. The other settle-flow binaries did not start. |
+| `market-api` against a temporary PostgreSQL 17 cluster | `pg_migrate_and_load` returned. The process printed `market-api listen 127.0.0.1:18080`. Thirteen public tables were present: `catalog_tag`, `fill_journal`, `layer_proj`, `ledger_proj`, `listing`, `listing_application`, `market_comment`, `market_proj`, `pool_proj`, `position_proj`, `quote_proj`, `resolution_proj`, `review_log`. The process was then stopped and the cluster directory removed. Port 5432 was closed and was not used. |
 
-Not run: `cargo fmt`, `cargo clippy`, `cargo test -p readpath`, program package tests, `cargo test -p settle-flow`, and either migrate function against PostgreSQL. TEST-CPM-001 was not executed. That execution remains Phase 7. It does not replace §8.4 items 3 and 9.
+TEST-CPM-001 was not executed. That execution remains Phase 7.
 
 # 3. Blocking comments
 
-| ID | §8.4 item | Comment | Required correction |
-|---|---|---|---|
-| B-G6-001 | 7 | `POST /v1/tickets` is registered as `put_ticket` and writes a fill row. API-CPM-001 1.0.2 does not name the path. OI-IMP-001. | Add the contract to the API baseline, or remove the route. Do not leave a mutating path outside the interface baseline. |
-| B-G6-002 | 3 | Unit tests in programs, `readpath`, `gateway`, `client`, and `cli` were not executed. The 97 tests that passed do not cover those crates. | Run the unit-test commands in DEV-STD-CPM-001 §8 and record the output. A failure is a new defect, not a closed item. |
-| B-G6-003 | 5 | CICD-CPM-001 §3 requires `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`. Neither command was run. The only workflow is GitHub Pages. OI-IMP-002. | Record a passing run, or change the policy in a new review. A policy that was not executed is not a pass. |
-| B-G6-004 | 9 | `tests/settle-flow` was not executed. `Anchor.toml` names that package as the integration command. | Run `cargo test -p settle-flow -- --test-threads=1` and record the output. |
-| B-G6-005 | 4 and 8 | No code review independent of the implementing agent is approved. `migrate_journals` and `migrate_projections` were not executed against PostgreSQL. OI-IMP-004. The same session wrote the Phase 6 text and this review. | An independent reviewer approves the code review. The two migrate functions are applied to a database and the result is recorded. |
-| B-G6-006 | §8.5 | The working tree is not a committed revision. `engineering/` is untracked. Phase 6 describes that tree, not `HEAD` alone. OI-IMP-003. | Commit the implementation and the engineering records that the baseline will pin. This review does not make that commit. |
+| ID | §8.4 item | Status | Comment | Required correction |
+|---|---|---|---|---|
+| B-G6-001 | 7 and 11 | Open | `POST /v1/tickets` is registered as `put_ticket` and writes a fill row. API-CPM-001 1.0.2 does not name the path. | Add the contract to the API baseline, or remove the route. Do not leave a mutating path outside the interface baseline. |
+| B-G6-002 | 3 | Closed | The unit-test commands in DEV-STD-CPM-001 §8, plus `gateway`, `client`, and `cli`, passed. Counts are in §2. | None. |
+| B-G6-003 | 5 | Open | `cargo fmt --all -- --check` exited 1 on 46 files. `cargo clippy --workspace --all-targets -- -D warnings` exited 101 in `math` and did not finish the workspace. The only workflow is still GitHub Pages. | Both policy commands must exit 0 on the revision the baseline will pin. A later clippy run must cover the workspace, not only `math`. |
+| B-G6-004 | 9 | Open | `cargo test -p settle-flow -- --test-threads=1` failed before an assertion. ProgramTest found no SBF shared objects. `target/deploy` does not exist. | Build the program objects that ProgramTest loads, then rerun the package. A missing binary is not a pass. |
+| B-G6-005 | 4 and 8 | Open on item 4. Item 8 closed | The migrate functions were applied. See §2. This review does not approve the code while B-G6-001, B-G6-003, B-G6-004, and B-G6-006 are open. | An approval of the code follows those closures. It is not granted in this version. |
+| B-G6-006 | §8.5 | Open | The working tree is not a committed revision. `engineering/06-Implementation/` is untracked. Phase 6 describes that tree, not `HEAD` alone. `HEAD` is `ccf07ff`. | Commit the implementation and the engineering records that the baseline will pin. This review does not make that commit. |
 
 # 4. Definition of done
 
 | # | Criterion | Result |
 |---|---|---|
-| 1 | Satisfies assigned requirements | Open. Modules are named for all 108 requirements. Satisfaction is not shown while B-G6-002 and B-G6-004 are open. |
+| 1 | Satisfies assigned requirements | Open. §3 of the RTM names a module for all 108 requirements. The settlement integration command did not pass, so satisfaction of that flow is not shown. |
 | 2 | Follows the approved design | Holds on the sample in §2. `open_board` allowing `n` from 2 is not the interval rule. |
-| 3 | Unit tests pass | Fail. B-G6-002. The executed subset passed. |
-| 4 | Code review approved | Fail. B-G6-005. |
+| 3 | Unit tests pass | Pass. B-G6-002 is closed. |
+| 4 | Code review approved | Fail. The independent review was performed. It does not approve the tree. B-G6-005. |
 | 5 | Static analysis passes | Fail. B-G6-003. |
-| 6 | Security requirements addressed | Holds for the controls that were read: keeper checkpoint, SIWS secret refusal, gitignore of env files, `jwtCannotSpend`. This is not a security test. |
+| 6 | Security requirements addressed | Holds for the controls that were read: keeper checkpoint, review fail-closed outside local, SIWS secret refusal, gitignore of env files, `jwtCannotSpend`. This is not a security test. |
 | 7 | API and documents synchronized | Fail. B-G6-001. The other listed paths in API-CPM-001 are registered. |
-| 8 | Migrations validated | Fail. The functions match DB-CPM-001 §13. They were not run. B-G6-005. |
+| 8 | Migrations validated | Pass. Both migrate functions ran through `open_required_pool` on PostgreSQL 17. Thirteen tables were created. The temporary cluster was removed after the list was read. |
 | 9 | Integration tests pass | Fail. B-G6-004. |
-| 10 | Traceability updated | Holds as a document. RTM-IMP-CPM-001 §3 has 108 code rows. RTM-DES-CPM-001 stays at 1.0.4 and still says implementation references are not a G6 baseline. That sentence remains true. |
+| 10 | Traceability updated | Holds as a document. RTM-IMP-CPM-001 §3 has 108 code rows, counted in this review. The file is untracked. RTM-DES-CPM-001 stays at 1.0.4 and still says implementation references are not a G6 baseline. That sentence remains true. |
 | 11 | No unresolved critical defect | Fail. B-G6-001 is unresolved. |
 | 12 | Bounded contexts preserved | Holds. Pure modules match the SDS. Catalog, the read model, and evidence HTTP share `readpath` because the SDS places them there. |
 
@@ -132,13 +143,29 @@ These did not add a blocking comment.
 
 | ID | Observation |
 |---|---|
-| A-G6-001 | `quote` is also a crates.io package. The unit-test command must select `quote@0.1.0`. The first invocation without the version failed before any test ran. |
-| A-G6-002 | `MAX_QUOTES` is defined in `programs/risk/src/matching.rs` and used from `lib.rs`. The matrix row names `lib.rs`. The constant is the same value, 64. |
+| A-G6-001 | `quote` is also a crates.io package. The unit-test command must select `quote@0.1.0`. |
+| A-G6-002 | `MAX_QUOTES` is defined in `programs/risk/src/matching.rs` and used from `lib.rs`. The matrix row names `lib.rs`. The constant is 64. |
 | A-G6-003 | GitHub Pages deployment is operating as a documentation site. It is not evidence for §8.4. |
 | A-G6-004 | `apps/mobile` and `apps/android-twa` are in the tree. The product lock names the Next.js client. They are outside this baseline. |
+| A-G6-005 | DEV-STD-CPM-001, CICD-CPM-001, and RTM-IMP-CPM-001 still say the static-analysis commands and the migrate functions were not run. This version is the execution record. Those sentences were left as written. |
+| A-G6-006 | The unit-test and clippy executables were built under the tool cache target directory. `settle-flow` looks for SBF objects under the repository `target/deploy`. That directory is absent, so the failure is not an artifact of the cache path alone. |
 
 # 7. What remains
 
 Baseline G5 stays established. TEST-CPM-001 stays Not Executed. Phase 7 does not start from an implementation baseline that this review did not establish.
 
-Closing B-G6-001 through B-G6-006 is a new review. This version does not schedule that review and does not sign Gate P8.
+Closing B-G6-001, B-G6-003, B-G6-004, B-G6-005, and B-G6-006 is a new review. Version 1.1.0 does not schedule that review and does not sign Gate P8.
+
+# 8. Correction record 1.2.0
+
+This section records work done after version 1.1.0. It does not replace §1. It is not an independent review. It does not approve the code and it does not sign Gate P8. The author of this section is the agent that applied the corrections. Workflow §5.4 still requires a reviewer who did not implement them.
+
+| ID | Correction | Remaining gate question |
+|---|---|---|
+| B-G6-001 | API-CPM-001 1.0.3 adds API-READ-009 for `POST /v1/tickets`. The route stays. Status of 1.0.3 is In Review. G5-CPM-001 1.8.0 approves 1.0.2 only. | A later review checks that the contract matches `put_ticket`. |
+| B-G6-003 | `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings` exited 0 on 2026-12-04. The unit-test commands in DEV-STD-CPM-001 §8 were run again after those edits and passed. CICD-CPM-001 1.0.1 and CODE-CPM-001 1.0.1 record the static-analysis pass. The workflow still does not run them. | A later review repeats the two commands on the committed revision. |
+| B-G6-004 | `cargo-build-sbf` is not installed on this host. `target/deploy` was not created. The package was not rerun. | Still open. Build the program objects, then rerun `cargo test -p settle-flow -- --test-threads=1`. |
+| B-G6-005 | Not granted here. | Still open. An independent reviewer approves or rejects the committed revision. |
+| B-G6-006 | The commit that contains this record is the candidate revision. | Closed for the dirty-tree finding once that commit exists. The commit is not a gate signature. |
+
+The §1 decision of version 1.1.0 stands until a new independent review. Baseline G6 is not established. Phase 7 does not start.

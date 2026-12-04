@@ -41,6 +41,7 @@ pub struct ReviewLog {
 }
 
 impl ListingApplication {
+    #[allow(clippy::too_many_arguments)]
     pub fn submit(
         applicant: impl Into<String>,
         family: u8,
@@ -60,15 +61,7 @@ impl ListingApplication {
         if family > 4 {
             return Err(DomainError::Invalid("unknown family"));
         }
-        let listing = Listing::new(
-            "pending",
-            title,
-            tags,
-            topic,
-            tag,
-            description,
-            event,
-        )?;
+        let listing = Listing::new("pending", title, tags, topic, tag, description, event)?;
         let blocked_regions = normalize_regions(blocked_regions)?;
         let compose_json = normalize_compose(compose_json)?;
         let dup_key = duplicate_key(family, &listing.title, &listing.event);
@@ -97,7 +90,11 @@ impl ListingApplication {
         })
     }
 
-    pub fn with_locale(mut self, source_locale: impl Into<String>, i18n: I18nMap) -> Result<Self, DomainError> {
+    pub fn with_locale(
+        mut self,
+        source_locale: impl Into<String>,
+        i18n: I18nMap,
+    ) -> Result<Self, DomainError> {
         self.source_locale = normalize_source_locale(&source_locale.into())?;
         self.i18n = normalize_i18n(i18n)?;
         Ok(self)
@@ -114,19 +111,20 @@ impl ListingApplication {
 }
 
 pub fn duplicate_key(family: u8, title: &str, event: &str) -> String {
-    format!(
-        "{}|{}|{}",
-        family,
-        fold_key(title),
-        fold_key(event)
-    )
+    format!("{}|{}|{}", family, fold_key(title), fold_key(event))
 }
 
 fn fold_key(raw: &str) -> String {
     raw.split_whitespace()
         .map(|w| {
             w.chars()
-                .map(|c| if c.is_ascii_alphabetic() { c.to_ascii_lowercase() } else { c })
+                .map(|c| {
+                    if c.is_ascii_alphabetic() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        c
+                    }
+                })
                 .collect::<String>()
         })
         .filter(|w| !w.is_empty())
@@ -143,7 +141,8 @@ fn normalize_compose(raw: impl Into<String>) -> Result<String, DomainError> {
     if t.len() > 16_384 {
         return Err(DomainError::Invalid("compose too large"));
     }
-    let v: serde_json::Value = serde_json::from_str(t).map_err(|_| DomainError::Invalid("compose json"))?;
+    let v: serde_json::Value =
+        serde_json::from_str(t).map_err(|_| DomainError::Invalid("compose json"))?;
     if !v.is_object() {
         return Err(DomainError::Invalid("compose object"));
     }
@@ -157,7 +156,8 @@ pub fn normalize_regions(raw: Vec<String>) -> Result<Vec<String>, DomainError> {
         if t.is_empty() {
             continue;
         }
-        if t.len() < 2 || t.len() > 6 || !t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-') {
+        if t.len() < 2 || t.len() > 6 || !t.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        {
             return Err(DomainError::Invalid("region code"));
         }
         if !out.iter().any(|x: &String| x == &t) {
@@ -175,7 +175,9 @@ pub fn region_blocked(blocked: &[String], country: Option<&str>) -> bool {
         return false;
     };
     let c = c.to_ascii_uppercase();
-    blocked.iter().any(|r| r == &c || c.starts_with(r) || r.starts_with(&c))
+    blocked
+        .iter()
+        .any(|r| r == &c || c.starts_with(r) || r.starts_with(&c))
 }
 
 #[cfg(test)]

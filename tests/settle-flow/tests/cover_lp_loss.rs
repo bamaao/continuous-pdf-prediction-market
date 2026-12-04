@@ -6,8 +6,8 @@ use solana_program_test::{ProgramTest, ProgramTestContext};
 use solana_sdk::account::Account;
 use solana_sdk::pubkey::Pubkey;
 use solana_sdk::signature::{Keypair, Signer};
-use solana_sdk::system_instruction;
 use solana_sdk::transaction::Transaction;
+use solana_system_interface::instruction as system_instruction;
 
 fn pack_mint(authority: &Pubkey) -> Vec<u8> {
     let mut data = vec![0u8; 82];
@@ -86,6 +86,8 @@ fn pack_market(platform: Pubkey) -> (Pubkey, Account) {
         report_open_ts: 1,
         committee_bond: 0,
         cost_basis: 0,
+        wide_mask: [0; 128],
+        wide_owner: Pubkey::default(),
     };
     let mut data = Vec::new();
     m.try_serialize(&mut data).unwrap();
@@ -101,7 +103,11 @@ fn pack_market(platform: Pubkey) -> (Pubkey, Account) {
     )
 }
 
-async fn send(ctx: &mut ProgramTestContext, ixs: Vec<solana_sdk::instruction::Instruction>, extra: &[&Keypair]) {
+async fn send(
+    ctx: &mut ProgramTestContext,
+    ixs: Vec<solana_sdk::instruction::Instruction>,
+    extra: &[&Keypair],
+) {
     let payer = ctx.payer.insecure_clone();
     let blockhash = ctx.banks_client.get_latest_blockhash().await.unwrap();
     let mut signers: Vec<&Keypair> = vec![&payer];
@@ -134,7 +140,11 @@ async fn cover_lp_loss_accepts_platform_signer_and_noop_when_uncovered_zero() {
     let payer_pk = ctx.payer.pubkey();
     send(
         &mut ctx,
-        vec![system_instruction::transfer(&payer_pk, &platform.pubkey(), 10_000_000_000)],
+        vec![system_instruction::transfer(
+            &payer_pk,
+            &platform.pubkey(),
+            10_000_000_000,
+        )],
         &[],
     )
     .await;
@@ -174,11 +184,20 @@ async fn cover_lp_loss_accepts_platform_signer_and_noop_when_uncovered_zero() {
     .await;
 
     send(&mut ctx, vec![client::initialize_vault(payer_pk)], &[]).await;
-    send(&mut ctx, vec![client::deposit(platform.pubkey(), 1_000)], &[&platform]).await;
+    send(
+        &mut ctx,
+        vec![client::deposit(platform.pubkey(), 1_000)],
+        &[&platform],
+    )
+    .await;
     send(&mut ctx, vec![client::init_pool(payer_pk)], &[]).await;
     send(
         &mut ctx,
-        vec![client::cover_lp_loss(platform.pubkey(), market, platform.pubkey())],
+        vec![client::cover_lp_loss(
+            platform.pubkey(),
+            market,
+            platform.pubkey(),
+        )],
         &[&platform],
     )
     .await;

@@ -54,12 +54,7 @@ pub fn set_hash(mask: &[u8]) -> [u8; 32] {
 }
 
 pub fn skellam_ticket(kind: u8, a: i16, b: i16) -> [u8; 32] {
-    digest(&[
-        b"skset",
-        &[kind],
-        &a.to_le_bytes(),
-        &b.to_le_bytes(),
-    ])
+    digest(&[b"skset", &[kind], &a.to_le_bytes(), &b.to_le_bytes()])
 }
 
 #[cfg(test)]
@@ -86,7 +81,7 @@ mod tests {
         let set = set_hash(&[1]);
         let sk = skellam_ticket(0, 0, 0);
         assert_ne!(set, sk);
-        assert_eq!(set[0] != 0 || set.iter().any(|b| *b != 0), true);
+        assert!(set[0] != 0 || set.iter().any(|b| *b != 0));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 # API Specification
 
 **Document ID:** API-CPM-001
-**Version:** 1.0.2
-**Status:** Baselined
+**Version:** 1.0.3
+**Status:** In Review
 **Owner:** Interface Owner
 **Author:** API Designer
 **Reviewers:** Design Reviewer
@@ -18,6 +18,7 @@
 | 1.0.0 | 2026-12-04 | API Designer | HTTP contracts for the web issuer, the trading gateway, and the Market API. Chain instructions are ICD-CPM-001. |
 | 1.0.1 | 2026-12-04 | API Designer | The checkpoint signer is the keeper, not the market creator or a committee member. |
 | 1.0.2 | 2026-12-04 | API Designer | Related-document pins updated. A-G5-008. |
+| 1.0.3 | 2026-12-04 | API Designer | Adds `POST /v1/tickets`, the set-index write the Market API already registers. |
 
 ## Approval
 
@@ -27,7 +28,7 @@
 | Technical Reviewer | Design Reviewer | Complete | 2026-12-04 |
 | Approver | Interface Owner | Approved | 2026-12-04 |
 
-G5-CPM-001 1.8.0 approves this text. The approval does not change the body and does not open a new version.
+G5-CPM-001 1.8.0 approves version 1.0.2. Version 1.0.3 adds one path and is not covered by that signature.
 
 ## Related Documents
 
@@ -102,6 +103,7 @@ JSON. Evidence and listing media are byte bodies on their own routes. Transactio
 | `POST /v1/listings/applications` | The event key. A repeat is a duplicate, not a second pending row |
 | `POST /v1/review` | A second approve does not create a market |
 | `POST /v1/markets/{market}/comments` | A second post is a second comment |
+| `POST /v1/tickets` | The same owner, market, and `set_hash` updates the set-index row. It does not insert a second row |
 | Chain creates and buys | ICD-CPM-001. Not this table |
 
 ## 5.7 Versioning
@@ -734,6 +736,39 @@ The path prefix is `v1`. A breaking field change increments the prefix. The quer
 **Related Requirements:** READ-SRS-FR-002
 
 The route is a read-model port. It is numbered with the catalog display family only because it sits on the Market API. The case remains SUB-RES.
+
+### API-READ-009: Fill set index
+
+**Method:** POST
+
+**Path:** `/v1/tickets`
+
+**Authentication:** None at HTTP
+
+**Authorization:** This route does not submit a transaction and does not spend. It writes the set index a portfolio read displays.
+
+**Description:** Store the frozen outcome set for one owner and market. The PostgreSQL row is `fill_journal`, whose key is owner, market, and `set_hash`. That table is the set index. It is not the replay log. When the durable journal directories open, the same call also appends a ticket side. A missing journal directory skips that append and still writes the set index.
+
+**Request:**
+
+```json
+{ "owner": "pubkey", "market": "pubkey", "kind": "mask", "mask": "01", "set_hash": "hex" }
+```
+
+`owner` and `market` are required. A mask fill sends `mask`. A Skellam fill sends `skellam_kind` and may send `a` and `b`. An empty `set_hash` is derived from the mask or from the Skellam ticket.
+
+**Response:** `{ "ok": true, "set_hash": "hex" }`
+
+**Error Responses:**
+
+| Code | Description |
+|---|---|
+| 400 | Owner or market is empty, or both the mask and `skellam_kind` are absent |
+| 500 | The set index could not be saved |
+
+**Idempotency:** The same owner, market, and `set_hash` updates that set-index row.
+
+**Related Requirements:** READ-SRS-FR-002, READ-SRS-FR-009. The replay obligation stays READ-SRS-FR-004 and is not satisfied by this row alone.
 
 # 7. Error Code Catalog
 

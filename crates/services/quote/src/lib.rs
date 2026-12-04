@@ -18,6 +18,7 @@ pub struct Book {
 }
 
 impl Book {
+    #[allow(clippy::too_many_arguments)]
     pub fn from_grid(
         beta: i128,
         p0: &[i128],
@@ -149,7 +150,12 @@ pub fn ticket_from_view(v: &QuoteView, shares: i64, fee_bps: u16) -> TicketPrevi
     ticket_from_view_ex(v, shares, fee_bps, 0)
 }
 
-pub fn ticket_from_view_ex(v: &QuoteView, shares: i64, fee_bps: u16, fee_timing: u8) -> TicketPreview {
+pub fn ticket_from_view_ex(
+    v: &QuoteView,
+    shares: i64,
+    fee_bps: u16,
+    fee_timing: u8,
+) -> TicketPreview {
     let q = if shares > 0 { shares } else { 1 };
     let face = q as u64;
     let c = usdc(v.c_s);
@@ -160,7 +166,11 @@ pub fn ticket_from_view_ex(v: &QuoteView, shares: i64, fee_bps: u16, fee_timing:
         } else {
             payout_hit.saturating_mul(fee_bps as u64) / 10_000
         };
-        (claim_fee, c, payout_hit.saturating_sub(claim_fee) as i64 - c as i64)
+        (
+            claim_fee,
+            c,
+            payout_hit.saturating_sub(claim_fee) as i64 - c as i64,
+        )
     } else {
         let fee = if fee_bps == 0 {
             0
@@ -172,7 +182,11 @@ pub fn ticket_from_view_ex(v: &QuoteView, shares: i64, fee_bps: u16, fee_timing:
                     .unwrap_or(Q64::ZERO),
             )
         };
-        (fee, c.saturating_add(fee), payout_hit as i64 - c.saturating_add(fee) as i64)
+        (
+            fee,
+            c.saturating_add(fee),
+            payout_hit as i64 - c.saturating_add(fee) as i64,
+        )
     };
     let ev_gross = usdc(v.p_s.saturating_mul(Q64::from_int(payout_hit as i64)));
     TicketPreview {
@@ -181,7 +195,11 @@ pub fn ticket_from_view_ex(v: &QuoteView, shares: i64, fee_bps: u16, fee_timing:
         fee_usdc: fee,
         pay_usdc: pay,
         face_usdc: face,
-        payout_if_hit_usdc: if fee_timing == 1 { payout_hit.saturating_sub(fee) } else { payout_hit },
+        payout_if_hit_usdc: if fee_timing == 1 {
+            payout_hit.saturating_sub(fee)
+        } else {
+            payout_hit
+        },
         payout_if_miss_usdc: 0,
         net_if_hit: net_base,
         ev_if_p_s: ev_gross as i64 - pay as i64,
@@ -295,7 +313,7 @@ mod tests {
         // fees_accrued is not an argument — quoting from trading_revenue only.
         let same = Book::from_grid(
             Q64::from_int(100).raw(),
-            &vec![Q64::from_ratio(1, 4).raw(); 4],
+            &[Q64::from_ratio(1, 4).raw(); 4],
             &[0, 0, 0, 0],
             &[0, 0, 0, 0],
             40,
@@ -372,8 +390,14 @@ mod tests {
         assert_eq!(t.pay_usdc, usdc(v.c_s));
         assert_eq!(t.payout_if_miss_usdc, 0);
         assert_eq!(t.face_usdc, 1);
-        assert_eq!(t.payout_if_hit_usdc, usdc(v.rho_hat.saturating_mul(Q64::from_int(1))));
-        assert_eq!(t.net_if_hit, t.payout_if_hit_usdc as i64 - t.pay_usdc as i64);
+        assert_eq!(
+            t.payout_if_hit_usdc,
+            usdc(v.rho_hat.saturating_mul(Q64::from_int(1)))
+        );
+        assert_eq!(
+            t.net_if_hit,
+            t.payout_if_hit_usdc as i64 - t.pay_usdc as i64
+        );
     }
 
     #[test]

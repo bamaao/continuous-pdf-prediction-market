@@ -21,3 +21,9 @@ anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 bytemuck = { version = "1", features = ["derive"] }
 anchor-spl = "0.32.1"
 math = { path = "../../crates/math" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    'cfg(feature, values("anchor-debug", "no-idl", "no-log-ix-name", "custom-heap", "custom-panic"))',
+    'cfg(target_os, values("solana"))',
+] }

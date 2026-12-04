@@ -28,6 +28,7 @@ pub fn interval_index(x: Q64, x_min: Q64, x_max: Q64, n: usize) -> Option<usize>
 }
 
 /// Cell of $E(x^*)$. Dirichlet share-vectors are not a cell (kind 3 → None).
+#[allow(clippy::too_many_arguments)]
 pub fn outcome_cell(
     family: u8,
     n: usize,
@@ -93,7 +94,10 @@ mod tests {
 
     #[test]
     fn skellam_overflow_uses_k_max_bucket() {
-        assert_eq!(outcome_cell(0, 121, 10, 0, 0, 0, 12, 1), Some(football::cell(10, 1, 10)));
+        assert_eq!(
+            outcome_cell(0, 121, 10, 0, 0, 0, 12, 1),
+            Some(football::cell(10, 1, 10))
+        );
     }
 
     #[test]

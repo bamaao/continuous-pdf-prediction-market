@@ -1,10 +1,12 @@
 //! FR-CLI-01. Instruction bytes come from `crates/client` (program crates), not a second IDL.
 
+#![allow(clippy::too_many_arguments)]
+
 mod tickets;
 
 use anyhow::{Context, Result};
-use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
 use clap::{Parser, Subcommand};
 use client::math::{usdc, Q64};
 use solana_client::rpc_client::RpcClient;
@@ -107,7 +109,7 @@ enum MarketCmd {
     CreateGaussian {
         topic: String,
         tag: String,
-        #[arg(long, default_value_t = 8)]
+        #[arg(long, default_value_t = 256)]
         n: u16,
         /// Seconds from now until close. Ignored when `--close-ts` is set.
         #[arg(long, default_value_t = 300)]
@@ -120,7 +122,7 @@ enum MarketCmd {
     CreateLognormal {
         topic: String,
         tag: String,
-        #[arg(long, default_value_t = 8)]
+        #[arg(long, default_value_t = 256)]
         n: u16,
         #[arg(long, default_value_t = 300)]
         close_in: i64,
@@ -183,7 +185,9 @@ enum MarketCmd {
         #[arg(long, default_value_t = 0)]
         skellam_b: i16,
     },
-    Delegate { market: String },
+    Delegate {
+        market: String,
+    },
     Commit {
         market: String,
         /// 64-char hex journal `trades_root`.
@@ -201,9 +205,13 @@ enum MarketCmd {
         skellam_b: i16,
     },
     /// Dump the trading-implied PDF $p_k$ and face $E_k$ (they are not the same).
-    Pdf { market: String },
+    Pdf {
+        market: String,
+    },
     /// Public desk: traders, stake, L_max, C_R, then the implied PDF.
-    Info { market: String },
+    Info {
+        market: String,
+    },
     /// On-chain θ → same $p_S$ / $C_S$ / coverage / $\hat\rho$ / pre-bet ticket as Market API.
     Quote {
         market: String,
@@ -309,7 +317,9 @@ enum TradeCmd {
 
 #[derive(Subcommand)]
 enum RiskCmd {
-    Open { market: String },
+    Open {
+        market: String,
+    },
     Bid {
         market: String,
         #[arg(long, default_value_t = 1)]
@@ -342,7 +352,9 @@ enum CommitteeCmd {
 
 #[derive(Subcommand)]
 enum ResolveCmd {
-    Open { market: String },
+    Open {
+        market: String,
+    },
     Submit {
         market: String,
         /// Integer part of $x^*$ / atom / yes-no / home score (see `--family`).
@@ -357,11 +369,18 @@ enum ResolveCmd {
         #[arg(long, default_value_t = 0)]
         b: i64,
     },
-    Finalize { market: String },
+    Finalize {
+        market: String,
+    },
     /// Lock the committee report bond (USDC from your vault). Required before `submit`.
-    LockBond { market: String, amount: u64 },
+    LockBond {
+        market: String,
+        amount: u64,
+    },
     /// Return the committee bond after finalize / VOID / Failed (when not slashed).
-    ReleaseBond { market: String },
+    ReleaseBond {
+        market: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -392,9 +411,7 @@ enum SettleCmd {
         owner: Option<String>,
     },
     /// Open the board vault (amount is always 0).
-    FundCm {
-        market: String,
-    },
+    FundCm { market: String },
     /// After undelegate, debit the L1 user vault for ER fills on this set.
     SyncVault {
         market: String,
@@ -434,7 +451,7 @@ fn parse_members(raw: &str, fallback: Option<Pubkey>) -> Result<Vec<Pubkey>> {
 
 fn parse_mask(hex: &str) -> Result<Vec<u8>> {
     let h = hex.trim().trim_start_matches("0x");
-    if h.len() % 2 != 0 {
+    if !h.len().is_multiple_of(2) {
         anyhow::bail!("mask hex must be even length");
     }
     (0..h.len())
@@ -459,7 +476,11 @@ fn parse_root(hex: &str) -> Result<[u8; 32]> {
     Ok(out)
 }
 
-fn load_grid_parts(rpc: &RpcClient, market: &Pubkey, n: u16) -> Result<Vec<client::market::state::Grid>> {
+fn load_grid_parts(
+    rpc: &RpcClient,
+    market: &Pubkey,
+    n: u16,
+) -> Result<Vec<client::market::state::Grid>> {
     let mut parts = Vec::new();
     for ix in 0..client::market::state::Grid::shard_count(n) {
         let acc = rpc
@@ -512,7 +533,10 @@ fn default_keypair() -> PathBuf {
         return PathBuf::from(home).join(".config/solana/id.json");
     }
     if let Some(home) = std::env::var_os("USERPROFILE") {
-        return PathBuf::from(home).join(".config").join("solana").join("id.json");
+        return PathBuf::from(home)
+            .join(".config")
+            .join("solana")
+            .join("id.json");
     }
     PathBuf::from("id.json")
 }
@@ -541,30 +565,49 @@ fn plan_close(close_in: i64, close_ts: Option<i64>) -> Result<(i64, i64)> {
     Ok((close, close))
 }
 
-fn protocol_args(platform: Pubkey) -> client::market::state::ProtocolArgs {
+fn protocol_args(platform: Pubkey) -> Result<client::market::state::ProtocolArgs> {
     fn u64_env(key: &str, default: u64) -> u64 {
-        std::env::var(key).ok().and_then(|s| s.parse().ok()).unwrap_or(default)
+        std::env::var(key)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(default)
     }
     fn i64_env(key: &str, default: i64) -> i64 {
-        std::env::var(key).ok().and_then(|s| s.parse().ok()).unwrap_or(default)
+        std::env::var(key)
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(default)
     }
-    client::market::state::ProtocolArgs {
+    let keeper = match std::env::var("KEEPER_PUBKEY") {
+        Ok(s) if !s.trim().is_empty() => {
+            Pubkey::from_str(s.trim()).map_err(|e| anyhow::anyhow!("KEEPER_PUBKEY: {e}"))?
+        }
+        _ => platform,
+    };
+    Ok(client::market::state::ProtocolArgs {
         platform,
+        keeper,
         // Default 1% (100 bps): platform fee pool funds Keeper SOL for post-close
         // `sync_vault` backstop (users may self-sync; Keeper covers no-shows).
         fee_bps: u64_env("PROTOCOL_FEE_BPS", 100).min(10_000) as u16,
-        fee_timing: if u64_env("PROTOCOL_FEE_TIMING", 0) == 1 { 1 } else { 0 },
+        fee_timing: if u64_env("PROTOCOL_FEE_TIMING", 0) == 1 {
+            1
+        } else {
+            0
+        },
         report_window_secs: i64_env("PROTOCOL_REPORT_WINDOW_SECS", 86_400).max(1),
         challenge_secs: i64_env("PROTOCOL_CHALLENGE_SECS", 3_600).max(1),
         committee_bond: u64_env("PROTOCOL_COMMITTEE_BOND", 100).max(1),
         tap_cap_max: u64_env("PROTOCOL_TAP_CAP_MAX", 0),
         alpha_r_bps: u64_env("PROTOCOL_ALPHA_R_BPS", 7_000).min(10_000) as u16,
-    }
+    })
 }
 
 fn official_platform(me: Pubkey) -> Result<Pubkey> {
     match std::env::var("PLATFORM_PUBKEY") {
-        Ok(s) if !s.trim().is_empty() => Pubkey::from_str(s.trim()).map_err(|e| anyhow::anyhow!("PLATFORM_PUBKEY: {e}")),
+        Ok(s) if !s.trim().is_empty() => {
+            Pubkey::from_str(s.trim()).map_err(|e| anyhow::anyhow!("PLATFORM_PUBKEY: {e}"))
+        }
         _ => Ok(me),
     }
 }
@@ -578,7 +621,7 @@ fn common(
     _challenge_secs: i64,
 ) -> Result<client::market::state::CreateCommon> {
     let platform = official_platform(me)?;
-    let pol = protocol_args(platform);
+    let pol = protocol_args(platform)?;
     Ok(client::market::state::CreateCommon {
         id_hash,
         n,
@@ -646,7 +689,8 @@ fn send_via_gateway(
             signers.push(*s);
         }
     }
-    let tx = Transaction::new_signed_with_payer(&[heap, cu, ix], Some(&payer.pubkey()), &signers, bh);
+    let tx =
+        Transaction::new_signed_with_payer(&[heap, cu, ix], Some(&payer.pubkey()), &signers, bh);
     let tx_b64 = B64.encode(bincode::serialize(&tx)?);
     let mut body = serde_json::json!({
         "tx_b64": tx_b64,
@@ -685,7 +729,11 @@ fn send_via_gateway(
     };
     let status = resp.get("status").and_then(|v| v.as_str()).unwrap_or("");
     if status == "confirmed" {
-        return Ok(resp.get("sig").and_then(|v| v.as_str()).unwrap_or("").to_string());
+        return Ok(resp
+            .get("sig")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string());
     }
     if status != "pending" {
         anyhow::bail!("gateway {resp}");
@@ -703,7 +751,11 @@ fn send_via_gateway(
         };
         match rec.get("status").and_then(|v| v.as_str()).unwrap_or("") {
             "confirmed" => {
-                return Ok(rec.get("sig").and_then(|v| v.as_str()).unwrap_or("").to_string());
+                return Ok(rec
+                    .get("sig")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string());
             }
             "failed" => anyhow::bail!("gateway receipt failed: {rec}"),
             _ => {}
@@ -788,7 +840,9 @@ fn undelegate_seats_for_market(l1: &str, er: &str, kp: &Keypair, market: Pubkey)
     };
     let mut seats: Vec<(Pubkey, [u8; 32], Pubkey, Pubkey)> = Vec::new();
     for (_, acc) in rows {
-        let Ok(pos) = client::decode_position(&acc.data) else { continue };
+        let Ok(pos) = client::decode_position(&acc.data) else {
+            continue;
+        };
         if pos.market != market {
             continue;
         }
@@ -853,7 +907,9 @@ fn sync_vaults_for_market(l1: &str, kp: &Keypair, market: Pubkey) -> Result<()> 
         if acc.owner != client::market::ID {
             continue;
         }
-        let Ok(pos) = client::decode_position(&acc.data) else { continue };
+        let Ok(pos) = client::decode_position(&acc.data) else {
+            continue;
+        };
         if pos.market != market {
             continue;
         }
@@ -925,10 +981,7 @@ fn rpc_market_n(url: &str, market: &Pubkey) -> Result<u16> {
 }
 
 fn intent_already_queued(s: &str) -> bool {
-    s.contains("NotDelegated")
-        || s.contains("6025")
-        || s.contains("0xbbf")
-        || s.contains("0xBBF")
+    s.contains("NotDelegated") || s.contains("6025") || s.contains("0xbbf") || s.contains("0xBBF")
 }
 
 fn send_undelegate_shard(
@@ -991,15 +1044,39 @@ fn undelegate_shard_until_home(
     anyhow::bail!("{label} {shard} still not home after undelegate")
 }
 
-fn undelegate_extra_shards(er: &str, l1: &str, kp: &Keypair, me: Pubkey, market: Pubkey, n: u16) -> Result<()> {
+fn undelegate_extra_shards(
+    er: &str,
+    l1: &str,
+    kp: &Keypair,
+    me: Pubkey,
+    market: Pubkey,
+    n: u16,
+) -> Result<()> {
     for ix in 1..client::market::state::Grid::shard_count(n) {
         let shard = client::grid_shard_pda(&market, ix as u8);
-        undelegate_shard_until_home(er, l1, kp, me, market, ix as u8, shard, &format!("shard{ix}"), 80)?;
+        undelegate_shard_until_home(
+            er,
+            l1,
+            kp,
+            me,
+            market,
+            ix as u8,
+            shard,
+            &format!("shard{ix}"),
+            80,
+        )?;
     }
     Ok(())
 }
 
-fn wait_book_home(l1: &str, er: &str, kp: &Keypair, me: Pubkey, market: Pubkey, n: u16) -> Result<()> {
+fn wait_book_home(
+    l1: &str,
+    er: &str,
+    kp: &Keypair,
+    me: Pubkey,
+    market: Pubkey,
+    n: u16,
+) -> Result<()> {
     let grid = client::grid_pda(&market);
     for t in 0..240u32 {
         if account_owned_by_market(l1, &market) {
@@ -1093,13 +1170,15 @@ fn settle_grid_key(l1: &str, market: Pubkey) -> Pubkey {
     }
 }
 
+#[allow(dead_code)]
 fn rescue_grid_from_er(l1: &str, er: &str, kp: &Keypair, market: Pubkey) -> Result<()> {
     let grid = client::grid_pda(&market);
     if account_owned_by_market(l1, &grid) {
         return Ok(());
     }
     let er_rpc = if er.is_empty() { l1 } else { er };
-    let er_client = RpcClient::new_with_commitment(er_rpc.to_string(), CommitmentConfig::confirmed());
+    let er_client =
+        RpcClient::new_with_commitment(er_rpc.to_string(), CommitmentConfig::confirmed());
     let data = er_client
         .get_account(&grid)
         .map_err(|e| anyhow::anyhow!("ER grid {grid}: {e}"))?
@@ -1133,6 +1212,7 @@ fn require_dump_grown(l1: &str, kp: &Keypair, market: Pubkey, need: usize) -> Re
     }
 }
 
+#[allow(dead_code)]
 fn settle_seat_on_l1(
     l1: &str,
     er: &str,
@@ -1145,16 +1225,30 @@ fn settle_seat_on_l1(
     sync_vault_on_l1(l1, kp, owner, market, set_hash)
 }
 
-fn ensure_seat(url: &str, kp: &Keypair, owner: Pubkey, market: Pubkey, set_hash: [u8; 32]) -> Result<()> {
+fn ensure_seat(
+    url: &str,
+    kp: &Keypair,
+    owner: Pubkey,
+    market: Pubkey,
+    set_hash: [u8; 32],
+) -> Result<()> {
     let rpc = RpcClient::new_with_commitment(url.to_string(), CommitmentConfig::confirmed());
     let pos = client::position_pda(&market, &owner, &set_hash);
     let nonce = client::nonce_pda(&owner, &market);
     if account_delegated(&rpc, &pos) && account_delegated(&rpc, &nonce) {
         return Ok(());
     }
-    let sig = send(url, kp, client::open_seat(kp.pubkey(), owner, market, set_hash))?;
+    let sig = send(
+        url,
+        kp,
+        client::open_seat(kp.pubkey(), owner, market, set_hash),
+    )?;
     println!("open_seat {sig}");
-    let sig = send(url, kp, client::delegate_seat(kp.pubkey(), owner, market, set_hash))?;
+    let sig = send(
+        url,
+        kp,
+        client::delegate_seat(kp.pubkey(), owner, market, set_hash),
+    )?;
     println!("delegate_seat {sig}");
     Ok(())
 }
@@ -1200,7 +1294,8 @@ fn trade_cmd(
     };
     let (ixs, payer_owned): (Vec<solana_sdk::instruction::Instruction>, Option<Keypair>) =
         if let Some(path) = session {
-            let sk = read_keypair_file(&path).map_err(|e| anyhow::anyhow!("session {path:?}: {e}"))?;
+            let sk =
+                read_keypair_file(&path).map_err(|e| anyhow::anyhow!("session {path:?}: {e}"))?;
             let ixs = client::fill_set_ixs(
                 owner,
                 sk.pubkey(),
@@ -1215,7 +1310,9 @@ fn trade_cmd(
             (ixs, Some(sk))
         } else {
             (
-                client::fill_set_ixs(owner, owner, None, market, set_mask, q, nonce, is_buy, on_er),
+                client::fill_set_ixs(
+                    owner, owner, None, market, set_mask, q, nonce, is_buy, on_er,
+                ),
                 None,
             )
         };
@@ -1225,7 +1322,17 @@ fn trade_cmd(
     for ix in ixs {
         last = if single {
             if let Some(gw) = gateway.as_ref() {
-                send_via_gateway(gw, fill_url, payer, ix, &[], owner, market, nonce, gw_ticket.clone())?
+                send_via_gateway(
+                    gw,
+                    fill_url,
+                    payer,
+                    ix,
+                    &[],
+                    owner,
+                    market,
+                    nonce,
+                    gw_ticket.clone(),
+                )?
             } else {
                 send_ixs(fill_url, payer, vec![ix], &[])?
             }
@@ -1282,35 +1389,38 @@ fn trade_skellam_cmd(
     let rpc = RpcClient::new_with_commitment(fill_url.to_string(), CommitmentConfig::confirmed());
     let nonce = next_nonce(&rpc, &owner, &market, nonce)?;
     let q = Q64::from_int(shares).raw();
-    let (ix, payer_owned, extras): (solana_sdk::instruction::Instruction, Option<Keypair>, Vec<Keypair>) =
-        if let Some(path) = session {
-            let sk = read_keypair_file(&path).map_err(|e| anyhow::anyhow!("session {path:?}: {e}"))?;
-            let ix = if is_buy {
-                if on_er {
-                    client::buy_skellam_set_session_er(owner, sk.pubkey(), market, kind, a, b, q, nonce)
-                } else {
-                    client::buy_skellam_set_session(owner, sk.pubkey(), market, kind, a, b, q, nonce)
-                }
-            } else if on_er {
-                client::sell_skellam_set_session_er(owner, sk.pubkey(), market, kind, a, b, q, nonce)
+    let (ix, payer_owned, extras): (
+        solana_sdk::instruction::Instruction,
+        Option<Keypair>,
+        Vec<Keypair>,
+    ) = if let Some(path) = session {
+        let sk = read_keypair_file(&path).map_err(|e| anyhow::anyhow!("session {path:?}: {e}"))?;
+        let ix = if is_buy {
+            if on_er {
+                client::buy_skellam_set_session_er(owner, sk.pubkey(), market, kind, a, b, q, nonce)
             } else {
-                client::sell_skellam_set_session(owner, sk.pubkey(), market, kind, a, b, q, nonce)
-            };
-            (ix, Some(sk), vec![])
+                client::buy_skellam_set_session(owner, sk.pubkey(), market, kind, a, b, q, nonce)
+            }
+        } else if on_er {
+            client::sell_skellam_set_session_er(owner, sk.pubkey(), market, kind, a, b, q, nonce)
         } else {
-            let ix = if is_buy {
-                if on_er {
-                    client::buy_skellam_set_er(owner, market, kind, a, b, q, nonce)
-                } else {
-                    client::buy_skellam_set(owner, market, kind, a, b, q, nonce)
-                }
-            } else if on_er {
-                client::sell_skellam_set_er(owner, market, kind, a, b, q, nonce)
-            } else {
-                client::sell_skellam_set(owner, market, kind, a, b, q, nonce)
-            };
-            (ix, None, vec![])
+            client::sell_skellam_set_session(owner, sk.pubkey(), market, kind, a, b, q, nonce)
         };
+        (ix, Some(sk), vec![])
+    } else {
+        let ix = if is_buy {
+            if on_er {
+                client::buy_skellam_set_er(owner, market, kind, a, b, q, nonce)
+            } else {
+                client::buy_skellam_set(owner, market, kind, a, b, q, nonce)
+            }
+        } else if on_er {
+            client::sell_skellam_set_er(owner, market, kind, a, b, q, nonce)
+        } else {
+            client::sell_skellam_set(owner, market, kind, a, b, q, nonce)
+        };
+        (ix, None, vec![])
+    };
     let payer = payer_owned.as_ref().unwrap_or(owner_kp);
     let extra_refs: Vec<&Keypair> = extras.iter().collect();
     let gw_ticket = GwTicket {
@@ -1322,7 +1432,17 @@ fn trade_skellam_cmd(
         ..Default::default()
     };
     let sig = if let Some(gw) = gateway {
-        send_via_gateway(&gw, fill_url, payer, ix, &extra_refs, owner, market, nonce, gw_ticket)?
+        send_via_gateway(
+            &gw,
+            fill_url,
+            payer,
+            ix,
+            &extra_refs,
+            owner,
+            market,
+            nonce,
+            gw_ticket,
+        )?
     } else {
         send_ixs(fill_url, payer, vec![ix], &extra_refs)?
     };
@@ -1383,7 +1503,11 @@ fn fetch_program_markets(url: &str) -> Vec<(Pubkey, Vec<u8>)> {
 
 /// L1 Market-owned accounts miss delegated books (owner = DELeGG). Merge ER
 /// copies and any journal market still sitting on ER.
-fn merge_market_accounts(url: &str, er_url: &str, journal: &journal::Journal) -> Vec<(Pubkey, Vec<u8>)> {
+fn merge_market_accounts(
+    url: &str,
+    er_url: &str,
+    journal: &journal::Journal,
+) -> Vec<(Pubkey, Vec<u8>)> {
     use std::collections::BTreeMap;
     let mut map: BTreeMap<Pubkey, Vec<u8>> = BTreeMap::new();
     for (k, d) in fetch_program_markets(url) {
@@ -1395,7 +1519,9 @@ fn merge_market_accounts(url: &str, er_url: &str, journal: &journal::Journal) ->
         }
         let er = RpcClient::new_with_commitment(er_url.to_string(), CommitmentConfig::confirmed());
         for name in journal.listed_markets() {
-            let Ok(pk) = Pubkey::from_str(&name) else { continue };
+            let Ok(pk) = Pubkey::from_str(&name) else {
+                continue;
+            };
             if map.contains_key(&pk) {
                 continue;
             }
@@ -1448,12 +1574,20 @@ fn keeper_once(
         return Ok(());
     }
     for (key, data) in accounts {
-        let Ok(mkt) = client::decode_market(&data) else { continue };
+        let Ok(mkt) = client::decode_market(&data) else {
+            continue;
+        };
         let market = key;
         if mkt.delegated {
-            let root = journal.trades_root(&market.to_string()).unwrap_or([0u8; 32]);
+            let root = journal
+                .trades_root(&market.to_string())
+                .unwrap_or([0u8; 32]);
             if root != mkt.trades_root {
-                match send(if er_url.is_empty() { url } else { er_url }, kp, client::commit_book(me, market, root)) {
+                match send(
+                    if er_url.is_empty() { url } else { er_url },
+                    kp,
+                    client::commit_book(me, market, root),
+                ) {
                     Ok(sig) => {
                         last = "commit".into();
                         last_market = market.to_string();
@@ -1496,7 +1630,11 @@ fn keeper_once(
                     );
                     println!("close {sig} market={market}");
                     if mkt.delegated {
-                        match send(if er_url.is_empty() { url } else { er_url }, kp, client::undelegate_book(me, market)) {
+                        match send(
+                            if er_url.is_empty() { url } else { er_url },
+                            kp,
+                            client::undelegate_book(me, market),
+                        ) {
                             Ok(s2) => {
                                 last = "undelegate".into();
                                 println!("undelegate {s2} market={market}");
@@ -1539,7 +1677,11 @@ fn keeper_once(
                 }
             }
         } else if mkt.delegated && (halted || now >= mkt.close_ts) {
-            match send(if er_url.is_empty() { url } else { er_url }, kp, client::undelegate_book(me, market)) {
+            match send(
+                if er_url.is_empty() { url } else { er_url },
+                kp,
+                client::undelegate_book(me, market),
+            ) {
                 Ok(sig) => {
                     last = "undelegate".into();
                     last_market = market.to_string();
@@ -1625,9 +1767,17 @@ fn finish_grid(url: &str, payer: &Keypair, market: Pubkey, n: u16) -> Result<()>
     for ix in 1..count {
         let shard = client::grid_shard_pda(&market, ix as u8);
         if rpc.get_account(&shard).is_err() {
-            send(url, payer, client::create_grid_shard(payer.pubkey(), market, ix as u8))?;
+            send(
+                url,
+                payer,
+                client::create_grid_shard(payer.pubkey(), market, ix as u8),
+            )?;
         }
-        send(url, payer, client::write_grid_shard(payer.pubkey(), market, ix as u8))?;
+        send(
+            url,
+            payer,
+            client::write_grid_shard(payer.pubkey(), market, ix as u8),
+        )?;
     }
     let grid = client::grid_pda(&market);
     let local0 = client::market::state::Grid::shard_len(n, 0) as usize;
@@ -1637,10 +1787,18 @@ fn finish_grid(url: &str, payer: &Keypair, market: Pubkey, n: u16) -> Result<()>
     if extra > 16 {
         let extras: Vec<u8> = (1..count).map(|i| i as u8).collect();
         for chunk in extras.chunks(16) {
-            send(url, payer, client::accum_seal(payer.pubkey(), market, chunk))?;
+            send(
+                url,
+                payer,
+                client::accum_seal(payer.pubkey(), market, chunk),
+            )?;
         }
         for chunk in extras.chunks(16) {
-            send(url, payer, client::apply_seal(payer.pubkey(), market, chunk))?;
+            send(
+                url,
+                payer,
+                client::apply_seal(payer.pubkey(), market, chunk),
+            )?;
         }
     } else {
         send(url, payer, client::seal_grid_n(payer.pubkey(), market, n))?;
@@ -1673,12 +1831,20 @@ fn main() -> Result<()> {
         Cmd::Committee(CommitteeCmd::Init { members, m }) => {
             let roster = parse_members(members.as_deref().unwrap_or(""), Some(me))?;
             let sig = send(&opt.url, &kp, client::init_committee(me, roster.clone(), m))?;
-            println!("ok {sig} committee={} n={} m={m}", client::committee_pda(), roster.len());
+            println!(
+                "ok {sig} committee={} n={} m={m}",
+                client::committee_pda(),
+                roster.len()
+            );
         }
         Cmd::Committee(CommitteeCmd::Set { members, m }) => {
             let roster = parse_members(&members, None)?;
             let sig = send(&opt.url, &kp, client::set_roster(me, roster.clone(), m))?;
-            println!("ok {sig} committee={} n={} m={m}", client::committee_pda(), roster.len());
+            println!(
+                "ok {sig} committee={} n={} m={m}",
+                client::committee_pda(),
+                roster.len()
+            );
         }
         Cmd::VaultInit => {
             let sig = send(&opt.url, &kp, client::initialize_vault(me))?;
@@ -1689,7 +1855,7 @@ fn main() -> Result<()> {
             if platform != me {
                 anyhow::bail!("PLATFORM_PUBKEY must be the signer ({me})");
             }
-            let args = protocol_args(me);
+            let args = protocol_args(me)?;
             let sig = send(&opt.url, &kp, client::init_protocol(me, args))?;
             println!("ok {sig} protocol={}", client::protocol_pda());
         }
@@ -1701,8 +1867,14 @@ fn main() -> Result<()> {
             let sig = send(&opt.url, &kp, client::withdraw(me, amount))?;
             println!("ok {sig} user={}", client::user_vault(&me));
         }
-        Cmd::Session(SessionCmd::Open { authority, hours, usdc, market }) => {
-            let auth = read_keypair_file(&authority).map_err(|e| anyhow::anyhow!("session key {authority:?}: {e}"))?;
+        Cmd::Session(SessionCmd::Open {
+            authority,
+            hours,
+            usdc,
+            market,
+        }) => {
+            let auth = read_keypair_file(&authority)
+                .map_err(|e| anyhow::anyhow!("session key {authority:?}: {e}"))?;
             let expires = wall_unix() + hours.saturating_mul(3600).max(60);
             let whitelist = market
                 .as_deref()
@@ -1742,14 +1914,18 @@ fn main() -> Result<()> {
             let expires = wall_unix() + hours.saturating_mul(3600).max(60);
             let rpc = session_rpc(&opt.url, &opt.er_url, &me);
             let sig = send(rpc, &kp, client::renew_session(me, expires, usdc))?;
-            println!("ok {sig} session={} expires_ts={expires} remaining={usdc}", client::session_pda(&me));
+            println!(
+                "ok {sig} session={} expires_ts={expires} remaining={usdc}",
+                client::session_pda(&me)
+            );
         }
         Cmd::Session(SessionCmd::Revoke { authority }) => {
             let rpc = session_rpc(&opt.url, &opt.er_url, &me);
             let sig = send(rpc, &kp, client::revoke_session(me))?;
             println!("ok {sig} revoked session={}", client::session_pda(&me));
             if let Some(path) = authority {
-                let auth = read_keypair_file(&path).map_err(|e| anyhow::anyhow!("session key {path:?}: {e}"))?;
+                let auth = read_keypair_file(&path)
+                    .map_err(|e| anyhow::anyhow!("session key {path:?}: {e}"))?;
                 match send_ixs(
                     rpc,
                     &kp,
@@ -1764,14 +1940,20 @@ fn main() -> Result<()> {
                 }
             }
         }
-        Cmd::Faucet { amount, mint_authority } => {
+        Cmd::Faucet {
+            amount,
+            mint_authority,
+        } => {
             let auth_path = mint_authority.unwrap_or_else(default_mint_authority);
             let mint_kp = read_keypair_file(&auth_path)
                 .map_err(|e| anyhow::anyhow!("mint authority {}: {e}", auth_path.display()))?;
             let sig = send_ixs(
                 &opt.url,
                 &kp,
-                vec![client::create_ata(me, me), client::mint_usdc(mint_kp.pubkey(), me, amount)],
+                vec![
+                    client::create_ata(me, me),
+                    client::mint_usdc(mint_kp.pubkey(), me, amount),
+                ],
                 &[&mint_kp],
             )?;
             println!("ok {sig} ata={} amount={amount}", client::ata(&me));
@@ -1815,10 +1997,17 @@ fn main() -> Result<()> {
             close_ts,
             challenge_secs,
         }) => {
+            if !(32..=1024).contains(&n) {
+                anyhow::bail!("interval grid n must be 32..=1024, got {n}");
+            }
             let (close_ts, risk_lock_ts) = plan_close(close_in, close_ts)?;
             let topic = pad32(&topic);
             let tag = pad32(&tag);
-            let id_hash = client::market::ids::interval(client::market::state::Family::Gaussian as u8, &topic, &tag);
+            let id_hash = client::market::ids::interval(
+                client::market::state::Family::Gaussian as u8,
+                &topic,
+                &tag,
+            );
             let market = client::market_pda(&id_hash);
             let args = client::market::state::IntervalArgs {
                 common: common(me, id_hash, n, close_ts, risk_lock_ts, challenge_secs)?,
@@ -1841,10 +2030,17 @@ fn main() -> Result<()> {
             close_ts,
             challenge_secs,
         }) => {
+            if !(32..=1024).contains(&n) {
+                anyhow::bail!("interval grid n must be 32..=1024, got {n}");
+            }
             let (close_ts, risk_lock_ts) = plan_close(close_in, close_ts)?;
             let topic = pad32(&topic);
             let tag = pad32(&tag);
-            let id_hash = client::market::ids::interval(client::market::state::Family::Lognormal as u8, &topic, &tag);
+            let id_hash = client::market::ids::interval(
+                client::market::state::Family::Lognormal as u8,
+                &topic,
+                &tag,
+            );
             let market = client::market_pda(&id_hash);
             let args = client::market::state::IntervalArgs {
                 common: common(me, id_hash, n, close_ts, risk_lock_ts, challenge_secs)?,
@@ -1855,7 +2051,11 @@ fn main() -> Result<()> {
                 mu: Q64::from_int(2).raw(),
                 sigma: Q64::from_int(1).raw(),
             };
-            let sig = send(&opt.url, &kp, client::create_lognormal(me, id_hash, n, args))?;
+            let sig = send(
+                &opt.url,
+                &kp,
+                client::create_lognormal(me, id_hash, n, args),
+            )?;
             finish_grid(&opt.url, &kp, market, n)?;
             print_created(&sig, market, close_ts, challenge_secs);
         }
@@ -1868,7 +2068,12 @@ fn main() -> Result<()> {
         }) => {
             let (close_ts, risk_lock_ts) = plan_close(close_in, close_ts)?;
             let topic = pad32(&topic);
-            let id_hash = client::market::ids::dirichlet(&topic, client::market::state::DIRICHLET_ATOMS, 0, 0);
+            let id_hash = client::market::ids::dirichlet(
+                &topic,
+                client::market::state::DIRICHLET_ATOMS,
+                0,
+                0,
+            );
             let market = client::market_pda(&id_hash);
             let alpha = vec![Q64::from_int(1).raw(); n as usize];
             let args = client::market::state::DirichletArgs {
@@ -1879,7 +2084,11 @@ fn main() -> Result<()> {
                 bins: 0,
                 alpha,
             };
-            let sig = send(&opt.url, &kp, client::create_dirichlet(me, id_hash, n, args))?;
+            let sig = send(
+                &opt.url,
+                &kp,
+                client::create_dirichlet(me, id_hash, n, args),
+            )?;
             finish_grid(&opt.url, &kp, market, n)?;
             print_created(&sig, market, close_ts, challenge_secs);
         }
@@ -1905,7 +2114,11 @@ fn main() -> Result<()> {
                 alpha_yes: Q64::from_int(1).raw(),
                 alpha_no: Q64::from_int(1).raw(),
             };
-            let sig = send(&opt.url, &kp, client::create_bernoulli(me, id_hash, n, args))?;
+            let sig = send(
+                &opt.url,
+                &kp,
+                client::create_bernoulli(me, id_hash, n, args),
+            )?;
             print_created(&sig, market, close_ts, challenge_secs);
         }
         Cmd::Market(MarketCmd::CreateSkellam {
@@ -1939,9 +2152,16 @@ fn main() -> Result<()> {
             finish_grid(&opt.url, &kp, market, n)?;
             print_created(&sig, market, close_ts, challenge_secs);
         }
-        Cmd::Market(MarketCmd::Close { market, mask, skellam_kind, skellam_a, skellam_b }) => {
+        Cmd::Market(MarketCmd::Close {
+            market,
+            mask,
+            skellam_kind,
+            skellam_a,
+            skellam_b,
+        }) => {
             let market = Pubkey::from_str(&market)?;
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let delegated = market_is_delegated(&rpc, &market);
             let halt_url = if delegated {
                 er_rpc(&opt.url, &opt.er_url)
@@ -1969,10 +2189,11 @@ fn main() -> Result<()> {
                 }
             })?;
             let set_hash = if let Some(kind) = skellam_kind {
-                Some(client::market::ids::skellam_ticket(kind, skellam_a, skellam_b))
+                Some(client::market::ids::skellam_ticket(
+                    kind, skellam_a, skellam_b,
+                ))
             } else {
-                mask
-                    .as_deref()
+                mask.as_deref()
                     .map(|hex| mask_bytes(hex, n))
                     .transpose()?
                     .map(|m| client::market::ids::set_hash(&m))
@@ -1982,7 +2203,11 @@ fn main() -> Result<()> {
             }
             undelegate_seats_for_market(&opt.url, &opt.er_url, &kp, market)?;
             if delegated {
-                let und = send(er_rpc(&opt.url, &opt.er_url), &kp, client::undelegate_book(me, market));
+                let und = send(
+                    er_rpc(&opt.url, &opt.er_url),
+                    &kp,
+                    client::undelegate_book(me, market),
+                );
                 match &und {
                     Ok(sig2) => println!("ok halted; undelegate {sig2}"),
                     Err(e) => {
@@ -2018,23 +2243,38 @@ fn main() -> Result<()> {
             let sig = send(&opt.url, &kp, client::delegate_book(me, market))?;
             println!("ok {sig} delegated");
             for ix in 1..client::market::state::Grid::shard_count(n) {
-                let s = send(&opt.url, &kp, client::delegate_grid_shard(me, market, ix as u8))?;
+                let s = send(
+                    &opt.url,
+                    &kp,
+                    client::delegate_grid_shard(me, market, ix as u8),
+                )?;
                 println!("ok {s} delegated shard={ix}");
             }
         }
         Cmd::Market(MarketCmd::Commit { market, root }) => {
             let market = Pubkey::from_str(&market)?;
-            let sig = send(er_rpc(&opt.url, &opt.er_url), &kp, client::commit_book(me, market, parse_root(&root)?))?;
+            let sig = send(
+                er_rpc(&opt.url, &opt.er_url),
+                &kp,
+                client::commit_book(me, market, parse_root(&root)?),
+            )?;
             println!("ok {sig} commit");
         }
-        Cmd::Market(MarketCmd::Undelegate { market, mask, skellam_kind, skellam_a, skellam_b }) => {
+        Cmd::Market(MarketCmd::Undelegate {
+            market,
+            mask,
+            skellam_kind,
+            skellam_a,
+            skellam_b,
+        }) => {
             let market = Pubkey::from_str(&market)?;
             let n = rpc_market_n(&opt.url, &market)?;
             let set_hash = if let Some(kind) = skellam_kind {
-                Some(client::market::ids::skellam_ticket(kind, skellam_a, skellam_b))
+                Some(client::market::ids::skellam_ticket(
+                    kind, skellam_a, skellam_b,
+                ))
             } else {
-                mask
-                    .as_deref()
+                mask.as_deref()
                     .map(|hex| mask_bytes(hex, n))
                     .transpose()?
                     .map(|m| client::market::ids::set_hash(&m))
@@ -2042,7 +2282,11 @@ fn main() -> Result<()> {
             if let Some(set_hash) = set_hash {
                 undelegate_seat_on_er(&opt.url, &opt.er_url, &kp, me, market, set_hash)?;
             }
-            let und = send(er_rpc(&opt.url, &opt.er_url), &kp, client::undelegate_book(me, market));
+            let und = send(
+                er_rpc(&opt.url, &opt.er_url),
+                &kp,
+                client::undelegate_book(me, market),
+            );
             match und {
                 Ok(sig) => println!("ok {sig} undelegated"),
                 Err(e) => {
@@ -2061,14 +2305,17 @@ fn main() -> Result<()> {
         }
         Cmd::Market(MarketCmd::Info { market }) => {
             let market = Pubkey::from_str(&market)?;
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let (book, _, fee_bps) = load_book(&rpc, &market)?;
             let accounts = rpc.get_program_accounts(&client::market::ID)?;
             let mut owners = std::collections::HashSet::new();
             let mut tickets = 0u64;
             let mut stake = 0u64;
             for (_, acc) in accounts {
-                let Ok(pos) = client::decode_position(&acc.data) else { continue };
+                let Ok(pos) = client::decode_position(&acc.data) else {
+                    continue;
+                };
                 if pos.market != market || pos.q <= 0 {
                     continue;
                 }
@@ -2098,7 +2345,8 @@ fn main() -> Result<()> {
         }
         Cmd::Market(MarketCmd::Pdf { market }) => {
             let market = Pubkey::from_str(&market)?;
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let (book, _, _) = load_book(&rpc, &market)?;
             let p = book.pdf();
             println!(
@@ -2106,17 +2354,25 @@ fn main() -> Result<()> {
                 book.n(),
                 usdc(book.state.beta)
             );
-            for i in 0..p.len() {
+            for (i, cell) in p.iter().enumerate() {
                 println!(
                     "cell={i} p_bps={} e={}",
-                    quote::q_bps(p[i]),
+                    quote::q_bps(*cell),
                     usdc(book.state.exposure[i])
                 );
             }
         }
-        Cmd::Market(MarketCmd::Quote { market, mask, kind, a, b, shares }) => {
+        Cmd::Market(MarketCmd::Quote {
+            market,
+            mask,
+            kind,
+            a,
+            b,
+            shares,
+        }) => {
             let market = Pubkey::from_str(&market)?;
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let (book, n, fee_bps) = load_book(&rpc, &market)?;
             let in_set = if let Some(kind) = kind {
                 let mkt = client::decode_market(&rpc.get_account(&market).context("market")?.data)
@@ -2165,17 +2421,63 @@ fn main() -> Result<()> {
                 t.ev_if_p_s
             );
         }
-        Cmd::Trade(TradeCmd::BuySet { market, mask, shares, nonce, session, gateway }) => {
-            trade_cmd(&opt.url, &opt.er_url, &kp, me, market, mask, shares, nonce, session, gateway, true)?;
+        Cmd::Trade(TradeCmd::BuySet {
+            market,
+            mask,
+            shares,
+            nonce,
+            session,
+            gateway,
+        }) => {
+            trade_cmd(
+                &opt.url,
+                &opt.er_url,
+                &kp,
+                me,
+                market,
+                mask,
+                shares,
+                nonce,
+                session,
+                gateway,
+                true,
+            )?;
         }
         Cmd::Trade(TradeCmd::SellSet { .. }) => {
-            anyhow::bail!("Sells are closed. A fill stays until settlement claim (or VOID refund).");
+            anyhow::bail!(
+                "Sells are closed. A fill stays until settlement claim (or VOID refund)."
+            );
         }
-        Cmd::Trade(TradeCmd::BuySkellam { market, shares, kind, a, b, nonce, session, gateway }) => {
-            trade_skellam_cmd(&opt.url, &opt.er_url, &kp, me, market, kind, a, b, shares, nonce, session, gateway, true)?;
+        Cmd::Trade(TradeCmd::BuySkellam {
+            market,
+            shares,
+            kind,
+            a,
+            b,
+            nonce,
+            session,
+            gateway,
+        }) => {
+            trade_skellam_cmd(
+                &opt.url,
+                &opt.er_url,
+                &kp,
+                me,
+                market,
+                kind,
+                a,
+                b,
+                shares,
+                nonce,
+                session,
+                gateway,
+                true,
+            )?;
         }
         Cmd::Trade(TradeCmd::SellSkellam { .. }) => {
-            anyhow::bail!("Sells are closed. A fill stays until settlement claim (or VOID refund).");
+            anyhow::bail!(
+                "Sells are closed. A fill stays until settlement claim (or VOID refund)."
+            );
         }
         Cmd::Risk(RiskCmd::Open { market }) => {
             let market = Pubkey::from_str(&market)?;
@@ -2204,7 +2506,11 @@ fn main() -> Result<()> {
         }
         Cmd::Resolve(ResolveCmd::LockBond { market, amount }) => {
             let market = Pubkey::from_str(&market)?;
-            let sig = send(&opt.url, &kp, client::lock_committee_bond(me, market, amount))?;
+            let sig = send(
+                &opt.url,
+                &kp,
+                client::lock_committee_bond(me, market, amount),
+            )?;
             println!("ok {sig}");
         }
         Cmd::Resolve(ResolveCmd::ReleaseBond { market }) => {
@@ -2212,7 +2518,13 @@ fn main() -> Result<()> {
             let sig = send(&opt.url, &kp, client::release_committee_bond(me, market))?;
             println!("ok {sig}");
         }
-        Cmd::Resolve(ResolveCmd::Submit { market, value, family, kind, b }) => {
+        Cmd::Resolve(ResolveCmd::Submit {
+            market,
+            value,
+            family,
+            kind,
+            b,
+        }) => {
             let market = Pubkey::from_str(&market)?;
             let a = match family {
                 0 | 3 | 4 => value as i128,
@@ -2229,7 +2541,11 @@ fn main() -> Result<()> {
                 b,
                 shares: [0; 8],
             };
-            let sig = send(&opt.url, &kp, client::submit_result(me, market, outcome, [0; 32]))?;
+            let sig = send(
+                &opt.url,
+                &kp,
+                client::submit_result(me, market, outcome, [0; 32]),
+            )?;
             println!("ok {sig} family={family} kind={kind} a={value} b={b}");
         }
         Cmd::Resolve(ResolveCmd::Finalize { market }) => {
@@ -2263,7 +2579,8 @@ fn main() -> Result<()> {
         }
         Cmd::Settle(SettleCmd::Begin { market, risk, pool }) => {
             let market = Pubkey::from_str(&market)?;
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let grid = settle_grid_of(&rpc, market)?;
             let settle = client::begin_settle_on(market, risk, pool, grid);
             // With --pool, also create AdjustPool / LossPool / BoardTap (permissionless,
@@ -2276,14 +2593,19 @@ fn main() -> Result<()> {
             let sig = send_ixs(&opt.url, &kp, ixs, &[])?;
             println!("ok {sig}");
         }
-        Cmd::Settle(SettleCmd::Payout { market, mask, owner }) => {
+        Cmd::Settle(SettleCmd::Payout {
+            market,
+            mask,
+            owner,
+        }) => {
             let market_s = market.clone();
             let market = Pubkey::from_str(&market)?;
             let owner = owner
                 .map(|s| Pubkey::from_str(&s))
                 .transpose()?
                 .unwrap_or(me);
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let n = rpc_market_n(&opt.url, &market)?;
             let mask = match mask {
                 Some(m) => m,
@@ -2296,17 +2618,28 @@ fn main() -> Result<()> {
             undelegate_seat_on_er(&opt.url, &opt.er_url, &kp, owner, market, set_hash)?;
             sync_vault_on_l1(&opt.url, &kp, owner, market, set_hash)?;
             let grid = settle_grid_of(&rpc, market)?;
-            let sig = send(&opt.url, &kp, client::payout_on(me, market, owner, set_mask, grid))?;
+            let sig = send(
+                &opt.url,
+                &kp,
+                client::payout_on(me, market, owner, set_mask, grid),
+            )?;
             println!("ok {sig} mask={mask}");
         }
-        Cmd::Settle(SettleCmd::PayoutSkellam { market, kind, a, b, owner }) => {
+        Cmd::Settle(SettleCmd::PayoutSkellam {
+            market,
+            kind,
+            a,
+            b,
+            owner,
+        }) => {
             let market_s = market.clone();
             let market = Pubkey::from_str(&market)?;
             let owner = owner
                 .map(|s| Pubkey::from_str(&s))
                 .transpose()?
                 .unwrap_or(me);
-            let rpc = RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
+            let rpc =
+                RpcClient::new_with_commitment(opt.url.clone(), CommitmentConfig::confirmed());
             let (kind, a, b) = match kind {
                 Some(k) => (k, a, b),
                 None => {
@@ -2340,20 +2673,35 @@ fn main() -> Result<()> {
             notify_dir,
         } => {
             let replica = journal_replica.unwrap_or_else(|| {
-                PathBuf::from(std::env::var("JOURNAL_REPLICA_DIR").unwrap_or_else(|_| "journal-replica".into()))
+                PathBuf::from(
+                    std::env::var("JOURNAL_REPLICA_DIR")
+                        .unwrap_or_else(|_| "journal-replica".into()),
+                )
             });
             let object = journal_object.unwrap_or_else(|| {
-                PathBuf::from(std::env::var("JOURNAL_OBJECT_DIR").unwrap_or_else(|_| "journal-object".into()))
+                PathBuf::from(
+                    std::env::var("JOURNAL_OBJECT_DIR").unwrap_or_else(|_| "journal-object".into()),
+                )
             });
             let heartbeat = heartbeat.unwrap_or_else(|| {
-                PathBuf::from(std::env::var("KEEPER_HEARTBEAT_PATH").unwrap_or_else(|_| "tmp/keeper-heartbeat.json".into()))
+                PathBuf::from(
+                    std::env::var("KEEPER_HEARTBEAT_PATH")
+                        .unwrap_or_else(|_| "tmp/keeper-heartbeat.json".into()),
+                )
             });
             let notify_dir = notify_dir.unwrap_or_else(|| {
                 PathBuf::from(std::env::var("NOTIFY_DIR").unwrap_or_else(|_| "tmp/notify".into()))
             });
             let journal = journal::Journal::open(&replica, &object)?;
             loop {
-                keeper_once(&opt.url, &opt.er_url, &kp, &journal, &heartbeat, &notify_dir)?;
+                keeper_once(
+                    &opt.url,
+                    &opt.er_url,
+                    &kp,
+                    &journal,
+                    &heartbeat,
+                    &notify_dir,
+                )?;
                 if once {
                     break;
                 }
@@ -2363,13 +2711,18 @@ fn main() -> Result<()> {
         Cmd::IndexStatus => {
             let rpc = RpcClient::new(opt.url.clone());
             let slot = rpc.get_slot().context("rpc")?;
-            let api = std::env::var("MARKET_API").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
-            let (index_slot, lag, boards, pg) = match ureq::get(&format!("{api}/v1/ops/status")).call() {
+            let api =
+                std::env::var("MARKET_API").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+            let (index_slot, lag, boards, pg) = match ureq::get(&format!("{api}/v1/ops/status"))
+                .call()
+            {
                 Ok(resp) => {
                     let v: serde_json::Value = resp.into_json().unwrap_or(serde_json::json!({}));
                     (
                         v.get("slot").and_then(|x| x.as_u64()).unwrap_or(0),
-                        v.get("index_lag_slots").and_then(|x| x.as_u64()).unwrap_or(0),
+                        v.get("index_lag_slots")
+                            .and_then(|x| x.as_u64())
+                            .unwrap_or(0),
                         v.get("boards").and_then(|x| x.as_u64()).unwrap_or(0),
                         v.get("pg").and_then(|x| x.as_bool()).unwrap_or(false),
                     )

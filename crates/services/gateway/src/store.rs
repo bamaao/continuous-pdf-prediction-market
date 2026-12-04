@@ -46,7 +46,9 @@ impl FileStore {
                 if path.extension().and_then(|s| s.to_str()) != Some("json") {
                     continue;
                 }
-                let Ok(raw) = fs::read_to_string(&path) else { continue };
+                let Ok(raw) = fs::read_to_string(&path) else {
+                    continue;
+                };
                 if let Ok(row) = serde_json::from_str::<Stored>(&raw) {
                     if let Some(k) = row.receipt.key() {
                         map.insert(k, row);
@@ -73,7 +75,10 @@ impl FileStore {
             fs::remove_file(&path).ok();
             fs::rename(&tmp, &path)
         })?;
-        self.inner.lock().expect("store").insert(key.to_string(), row);
+        self.inner
+            .lock()
+            .expect("store")
+            .insert(key.to_string(), row);
         Ok(())
     }
 

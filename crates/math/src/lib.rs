@@ -17,6 +17,6 @@ pub use lmsr::{
 pub use outcome::outcome_cell;
 pub use q64::Q64;
 pub use settle::{
-    c_max, c_p_alloc, layer_loss, payout_floor, r_net, recovery_rate, surplus, surplus_cover, surplus_parts,
-    surplus_split, ticket_face, usdc, usdc_charge,
+    c_max, c_p_alloc, layer_loss, payout_floor, r_net, recovery_rate, surplus, surplus_cover,
+    surplus_parts, surplus_split, ticket_face, usdc, usdc_charge,
 };

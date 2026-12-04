@@ -15,7 +15,11 @@ pub struct Comment {
 }
 
 impl Comment {
-    pub fn new(market: impl Into<String>, author: impl Into<String>, body: impl Into<String>) -> Result<Self, DomainError> {
+    pub fn new(
+        market: impl Into<String>,
+        author: impl Into<String>,
+        body: impl Into<String>,
+    ) -> Result<Self, DomainError> {
         let market = market.into().trim().to_string();
         let author = author.into().trim().to_string();
         let body = body.into().trim().to_string();

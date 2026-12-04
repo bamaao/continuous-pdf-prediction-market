@@ -82,7 +82,10 @@ pub fn normalize_i18n(raw: I18nMap) -> Result<I18nMap, DomainError> {
         if title.is_empty() && event.is_empty() && description.is_empty() {
             continue;
         }
-        if title.chars().count() > 120 || event.chars().count() > 160 || description.chars().count() > 2000 {
+        if title.chars().count() > 120
+            || event.chars().count() > 160
+            || description.chars().count() > 2000
+        {
             return Err(DomainError::Invalid("i18n field too long"));
         }
         out.insert(
@@ -255,7 +258,13 @@ mod tests {
         let d = pick_display("US CPI", "print", "desc", &map, &["ja".into()]);
         assert!(!d.is_translation);
         assert_eq!(d.title, "US CPI");
-        let d2 = pick_display("US CPI", "print", "desc", &map, &["zh-Hans".into(), "zh".into()]);
+        let d2 = pick_display(
+            "US CPI",
+            "print",
+            "desc",
+            &map,
+            &["zh-Hans".into(), "zh".into()],
+        );
         assert!(d2.is_translation);
         assert_eq!(d2.title, "美国 CPI");
         assert_eq!(d2.event, "print");
@@ -291,7 +300,9 @@ mod tests {
     #[test]
     fn accept_language_parents() {
         let chain = accept_language_chain("zh-CN,zh;q=0.9,en;q=0.8");
-        assert!(chain.iter().any(|x| x.eq_ignore_ascii_case("zh-CN") || x.eq_ignore_ascii_case("zh-cn")));
+        assert!(chain
+            .iter()
+            .any(|x| x.eq_ignore_ascii_case("zh-CN") || x.eq_ignore_ascii_case("zh-cn")));
         assert!(chain.iter().any(|x| x.eq_ignore_ascii_case("zh")));
     }
 }
