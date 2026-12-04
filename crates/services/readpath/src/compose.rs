@@ -1098,6 +1098,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn g7_tc_trd_nfr_002_omitted_grid_is_256_and_below_32_is_rejected() {
+        let omitted = ComposeBody {
+            op: "create_gaussian".into(),
+            ..Default::default()
+        };
+        assert_eq!(interval_n(&omitted).unwrap(), 256);
+        for n in [512u16, 1024] {
+            let body = ComposeBody {
+                n: Some(n),
+                ..Default::default()
+            };
+            assert_eq!(interval_n(&body).unwrap(), n);
+        }
+        let small = ComposeBody {
+            n: Some(8),
+            ..Default::default()
+        };
+        assert_eq!(interval_n(&small), Err(StatusCode::BAD_REQUEST));
+        let below = ComposeBody {
+            n: Some(31),
+            ..Default::default()
+        };
+        assert_eq!(interval_n(&below), Err(StatusCode::BAD_REQUEST));
+    }
+
+    #[test]
     fn deposit_bytes_match_client_crate() {
         let owner = Pubkey::new_unique();
         let want = client::deposit(owner, 42);

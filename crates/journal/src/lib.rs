@@ -274,6 +274,25 @@ mod tests {
     }
 
     #[test]
+    fn g7_tc_read_if_004_replay_follows_file_order_and_fork_errors() {
+        let (r, o) = tmp();
+        let j = Journal::open(&r, &o).unwrap();
+        j.append("MktG7", "OwnG7", 1, "sig1").unwrap();
+        j.append("MktG7", "OwnG7", 2, "sig2").unwrap();
+        let (rows, _) = j.replay("MktG7").unwrap();
+        assert_eq!(rows.iter().map(|x| x.nonce).collect::<Vec<_>>(), vec![1, 2]);
+        let path = Journal::path_for(&o, "MktG7");
+        let raw = fs::read_to_string(&path).unwrap();
+        let mut lines: Vec<_> = raw.lines().map(|l| l.to_string()).collect();
+        let mut bad: serde_json::Value = serde_json::from_str(&lines[1]).unwrap();
+        bad["prev_root"] = serde_json::Value::String("0".repeat(64));
+        lines[1] = bad.to_string();
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let err = Journal::replay_file(&path).unwrap_err();
+        assert!(matches!(err, Error::Fork { .. }), "{err}");
+    }
+
+    #[test]
     fn append_replay_same_root() {
         let (r, o) = tmp();
         let j = Journal::open(&r, &o).unwrap();

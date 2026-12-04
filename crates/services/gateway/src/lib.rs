@@ -502,4 +502,63 @@ mod tests {
         }
         assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
     }
+
+    #[tokio::test]
+    async fn g7_tc_trd_fr_010_and_011_health_and_receipt_without_a_cookie() {
+        let dir = tmp_dir();
+        let store = FileStore::open(&dir).unwrap();
+        store
+            .put(
+                "o:m:9",
+                Stored {
+                    receipt: Receipt {
+                        status: "confirmed".into(),
+                        sig: "SigG7".into(),
+                        owner: "o".into(),
+                        market: "m".into(),
+                        nonce: 9,
+                        error: None,
+                    },
+                    tx_b64: "aa".into(),
+                    tx_sha: "bb".into(),
+                    set_hash: None,
+                    mask: None,
+                    kind: None,
+                    skellam_kind: None,
+                    a: None,
+                    b: None,
+                },
+            )
+            .unwrap();
+        let app = router("http://127.0.0.1:1".into(), dir);
+        let health = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(health.status(), StatusCode::OK);
+        let hb = health.into_body().collect().await.unwrap().to_bytes();
+        let hv: serde_json::Value = serde_json::from_slice(&hb).unwrap();
+        assert_eq!(hv["holds_keys"], false);
+        let res = app
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/receipt?owner=o&market=m&nonce=9")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(v["status"], "confirmed");
+        assert_eq!(v["sig"], "SigG7");
+        assert!(v.get("commit_ts").is_none());
+    }
 }

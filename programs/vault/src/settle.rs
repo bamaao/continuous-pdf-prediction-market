@@ -1455,6 +1455,37 @@ mod tests {
     }
 
     #[test]
+    fn g7_tc_cus_fr_006_refunds_cost_paid_without_a_winner_rate() {
+        let mut b = board();
+        b.trading_revenue = 50;
+        b.cost_basis = 100;
+        b.fees_accrued = 0;
+        let rho_before = b.rho_raw;
+        let m = market_view(&b);
+        let r = void_record(b.market);
+        compute_refund(&mut b, &m, &r).unwrap();
+        assert_eq!(b.phase, BOARD_REFUND);
+        assert_eq!(b.rho_raw, rho_before);
+        assert_eq!(b.surplus, 0);
+        let pos = Position {
+            market: b.market,
+            owner: Pubkey::default(),
+            set_hash: [0; 32],
+            q: Q64::from_int(50).raw(),
+            cost_paid: 100,
+            claimed: false,
+            bump: 0,
+            vault_owed_cost: 0,
+            vault_owed_fee: 0,
+            vault_owed_credit: 0,
+        };
+        let mut u = user(0, 0);
+        assert_eq!(refund_position_inner(&mut b, &pos, &mut u).unwrap(), 100);
+        assert_eq!(u.available, 100);
+        assert_eq!(b.rho_raw, 0);
+    }
+
+    #[test]
     fn void_refunds_cost_not_rho() {
         let mut b = board();
         b.phase = BOARD_REFUND;

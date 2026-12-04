@@ -1,7 +1,7 @@
 # Gate G6 — Implementation Baseline Review
 
 **Document ID:** G6-CPM-001
-**Version:** 1.6.0
+**Version:** 1.7.0
 **Status:** Recorded
 **Owner:** Code Reviewer
 **Author:** Code Reviewer
@@ -22,6 +22,7 @@
 | 1.4.0 | 2026-12-04 | Software Engineer | Records the passing WSL `settle-flow` run in §10. This entry does not sign Gate P8. |
 | 1.5.0 | 2026-12-04 | Code Reviewer | Independent re-review. §1 replaces the 1.1.0 decision. Gate P8 fails. |
 | 1.6.0 | 2026-12-04 | Software Engineer | Records the rework in §12. This entry does not replace §1 and it does not sign Gate P8. |
+| 1.7.0 | 2026-12-04 | Code Reviewer | Independent review of commit `b30f3eb`. §1 replaces the 1.5.0 decision. Gate P8 passes. |
 
 ## Approval
 
@@ -29,10 +30,10 @@
 |---|---|---|---|
 | Document Owner | Code Reviewer | Complete | 2026-12-04 |
 | Technical Reviewer | Code Reviewer | Complete | 2026-12-04 |
-| Approver | Software Architect | Pending |  |
-| Code Reviewer independent of the implementing agent | Reviewed, not approved | 2026-12-04 |  |
+| Approver | Software Architect | Not a Gate P8 signature |  |
+| Code Reviewer independent of the implementing agent | Approved | 2026-12-04 |  |
 
-Version 1.5.0 was written by a session that did not author the implementation and did not write G6 1.0.0 through 1.4.0. That separation is the independent review required by workflow §5.4. The same model instance does not become independent by changing its role. This session is a later one, and it still does not approve the tree. No personal name is invented. No one has approved Gate P8.
+Version 1.7.0 was written by a session that did not author the implementation and did not write G6 1.0.0 through 1.6.0. That separation is the independent review required by workflow §5.4. The same model instance does not become independent by changing its role. Workflow §4.9 requires this code review. It does not require a separate Software Architect signature. No personal name is invented.
 
 ## Related Documents
 
@@ -41,14 +42,14 @@ Version 1.5.0 was written by a session that did not author the implementation an
 | ENG-METH-STD-001 | Product-to-Engineering Development Methodology & Documentation Standard | 1.1.0 |
 | ENG-DOC-STD-001 | Engineering Document Templates & Standards | 1.1.0 |
 | ENG-WF-STD-001 | Engineering Workflow & AI Agent Orchestration Standard | current |
-| G5-CPM-001 | Gate G5 — Design Baseline Review | 1.8.0 |
-| DEV-STD-CPM-001 | Development Standards | 1.0.1 |
+| G5-CPM-001 | Gate G5 — Design Baseline Review | 1.9.0 |
+| DEV-STD-CPM-001 | Development Standards | 1.0.2 |
 | CODE-CPM-001 | Coding Guidelines | 1.0.1 |
 | REPO-CPM-001 | Repository Structure | 1.0.0 |
 | CICD-CPM-001 | CI/CD Specification | 1.0.1 |
 | REL-CPM-001 | Release Management | 1.0.0 |
-| RTM-IMP-CPM-001 | Implementation Traceability Matrix | 1.0.1 |
-| API-CPM-001 | API Specification | 1.0.3 |
+| RTM-IMP-CPM-001 | Implementation Traceability Matrix | 1.0.2 |
+| API-CPM-001 | API Specification | 1.0.4 |
 | RTM-DES-CPM-001 | Design Traceability Matrix | 1.0.4 |
 | TEST-CPM-001 | Test Specification | 1.0.3 |
 
@@ -56,14 +57,14 @@ Version 1.5.0 was written by a session that did not author the implementation an
 
 | Item | Result |
 |---|---|
-| Phase 6 document set (§8.2) | **Present.** The six documents cover the §8.2 topics. Their status is In Review. Gate G6 has no §26.2 checklist. The set is not a baseline. |
-| Definition of done (methodology §8.4) | **Not met.** Items 3, 5, 6, 8, 9, 10, and 12 hold on the worktree evidence in §11. Item 2 holds on the design sample and fails for `POST /v1/tickets` against approved API 1.0.2. Items 4, 7, and 11 fail. Item 1 stays open because that worktree is not a committed revision. |
-| Configuration (§8.5) | **Not met.** The sources that passed item 9 are uncommitted. |
-| Independent code review (workflow §4.9 and §5.4) | **Performed. Not approved.** |
-| Gate P8 Implementation Readiness | **FAIL.** |
-| Baseline G6 | **Not established.** |
+| Phase 6 document set (§8.2) | **Present.** The six documents cover the §8.2 topics. Their status lines still say In Review. Gate G6 has no §26.2 checklist. This decision is the baseline record. |
+| Definition of done (methodology §8.4) | **Met** on commit `b30f3eb`. The twelve items are in §13.4. |
+| Configuration (§8.5) | **Met.** The revision that was executed is committed. The worktree was clean. |
+| Independent code review (workflow §4.9 and §5.4) | **Approved.** |
+| Gate P8 Implementation Readiness | **PASS.** |
+| Baseline G6 | **Established** at `b30f3eb`. |
 
-This decision supersedes the 1.1.0 text that previously occupied §1. Sections 2 through 10 remain the earlier record. Section 3 is the 1.1.0 comment status. Section 11 is the current status of each comment. Gate P8 closes only when §8.4 and §8.5 hold on one committed revision, including an approved code review. The open actions are blocking for the gate. Phase 7 does not start.
+This decision supersedes the 1.5.0 text that previously occupied §1. Sections 2 through 12 remain the earlier record. Section 13 is the review that supports this decision. TEST-CPM-001 stays Not Executed. That execution is Phase 7. Phase 7 may start. This review does not sign Gate P9.
 
 # 2. What was reviewed
 
@@ -330,3 +331,93 @@ This section records the correction requested after version 1.5.0. It does not r
 `put_ticket` calls `ticket_set_hash` when `set_hash` is blank. A Skellam body uses `skellam_kind`. Any other body uses `mask_bytes` and rejects an empty decoding. `tickets_reject_a_mask_that_does_not_yield_a_set_hash` covers the odd-length mask.
 
 The §1 decision of version 1.5.0 stands until a new independent review of the committed revision. Baseline G6 is not established. Phase 7 does not start.
+
+# 13. Independent review 1.7.0
+
+This section is the review §12 asked for. It replaces the decision in §1. The reviewer did not implement the correction in §12.
+
+## 13.1 Revision under review
+
+`HEAD` is `b30f3eb` on `master`, committed 2026-12-04 21:39 +0800. `git status --short` was empty before this section was written. There are no git tags. The sources named in §8.5 are in that commit: program and service code, `tests/settle-flow`, the migrate statements in `store.rs` and `infrastructure/pg.rs`, API-CPM-001, `deploy/runtime.env.example`, `deploy/staging.env.example`, and `.env.example`. Secret files remain ignored.
+
+`store.rs` and `infrastructure/pg.rs` last changed in `09f32ce`. That commit is an ancestor of `b30f3eb`. The thirteen `CREATE TABLE` statements are the thirteen names recorded in §2. Item 8 stays on that execution. This review did not start a PostgreSQL cluster.
+
+## 13.2 Commands
+
+Host commands used `CARGO_TARGET_DIR=D:\tmp\cpm-g6-17`, except the format check, which does not write a target directory. A first unit-test run on `D:\tmp\cpm-g6-host` exited 101 because the `readpath` rlib was missing from that cache. The clean directory below is the unit-test evidence. SBF builds used WSL `CARGO_TARGET_DIR=/mnt/d/tmp/cpm-g6-sbf`. `settle-flow` used `CARGO_TARGET_DIR=/mnt/d/tmp/cpm-g6-settle` and an unset `SBF_OUT_DIR`.
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | Exit 0 |
+| `cargo clippy --workspace --all-targets --offline -- -D warnings` | Exit 0. Finished in 6m 43s |
+| `npm test` in `packages/sdk` | 6 files, 24 tests, passed |
+| `cargo test -p math -p notify -p journal -p quote@0.1.0 -p readpath -p gateway -p client -p cli -p market -p vault -p resolution -p risk --offline -- --test-threads=1` | Exit 0. journal 3, math 58, notify 2, quote 10, readpath lib 44, `http_quote` 36, client 3, gateway 6, cli 1, market 27, resolution 19, risk 12, vault 40 |
+| `cargo-build-sbf` for `programs/vault`, `programs/resolution`, and `programs/risk` | Exit 0 |
+| `cargo-build-sbf --features genesis-open` for `programs/market` | Exit 0. No stack-frame diagnostic |
+| `cargo test -p settle-flow -- --test-threads=1` | Exit 0 on the rebuilt objects. `cover_lp_loss` 1, `cpi_market_rho_haircut` 1, `phase7_delegate` 1, `session_token_buy` 3 |
+
+The first `settle-flow` run also exited 0, and it loaded the older `resolution.so` and `risk.so`. Those two files were not byte-identical to the rebuild. The run in the table copied the four new objects into `target/deploy` and is the one this review relies on. `vault.so` and `market.so` from the rebuild were byte-identical to the objects already in `target/deploy`. `session_keys.so` has no manifest under `programs/`. The object dated 19:32 was left in place. `session_token_buy` loaded it and passed.
+
+`tickets_reject_a_mask_that_does_not_yield_a_set_hash` passed inside `http_quote`. TEST-CPM-001 was not executed.
+
+## 13.3 Contract and design sample
+
+`put_ticket` is `POST /v1/tickets`. An empty owner or market returns 400. An empty mask together with no `skellam_kind` returns 400. A blank `set_hash` is derived by `ticket_set_hash`. An empty mask decoding returns 400 before `put_fill`. A storage error from `put_fill` returns 500 and does not call `set_fill`. The response body is `ok` and `set_hash`. The handler does not submit a transaction. `FillJournalRepositoryImpl::save` upserts on owner, market, and `set_hash`. `persist_fill_journal` returns before an append when the journal directories do not open. Those points match API-READ-009 in API-CPM-001 1.0.4.
+
+G5-CPM-001 1.9.0 pins that API revision. The other paths named in API-CPM-001 are registered on the Market API, the gateway, or the four Next.js routes. Gateway routes remain `/v1/health`, `/v1/submit`, and `/v1/receipt`.
+
+`commit_book` calls `require_keeper`, which rejects a default keeper and an authority that is not the keeper. `compute_refund` sets liability and `c_max` from `cost_basis`, sets the refund phase, sets surplus to 0, and does not call `recovery_rate`. `interval_n` uses 256 when `n` is omitted and rejects a value outside 32 through 1024. `open_interval` rejects `n` outside 32 through `MAX_N` before it calls `open_board`. `CommitBook` boxes `Market`, `Committee`, and `Protocol`. An empty `REVIEWER_PUBKEYS` is open only when `CPM_ENV` is not staging or production. `verify/route.ts` returns HTTP 500 when `jwtCannotSpend` is false, and it refuses `dev-siws-not-for-prod` when the environment is staging or production. The gateway rejects JSON keys that carry secret material.
+
+`crates/services/readpath/src/domain` imports `serde` and `std` only. `programs/resolution/src/machine.rs` has no Anchor import. `MAX_QUOTES` is 64 in `programs/risk/src/matching.rs`. RTM-IMP-CPM-001 §3 has 108 code rows.
+
+## 13.4 Definition of done
+
+| # | Criterion | Result |
+|---|---|---|
+| 1 | Satisfies assigned requirements | Pass. §3 of the RTM names a module for all 108 requirements. The settlement command passed on objects built from this revision. TEST-CPM-001 remains Phase 7. |
+| 2 | Follows the approved design | Pass on the sample in §13.3. `POST /v1/tickets` is API-READ-009 in the interface pin G5-CPM-001 1.9.0 records. |
+| 3 | Unit tests pass | Pass. §13.2. |
+| 4 | Code review approved | Pass. This section is that approval. |
+| 5 | Static analysis passes | Pass. Both policy commands exited 0 on this revision. |
+| 6 | Security requirements addressed | Pass for the controls read in §13.3. This is not a security test. |
+| 7 | API and documents synchronized | Pass. The registered routes match API-CPM-001 1.0.4, including API-READ-009. |
+| 8 | Migrations validated | Pass. The 1.1.0 execution stands. The migrate sources are unchanged since `09f32ce`. |
+| 9 | Integration tests pass | Pass. `settle-flow` exited 0 on the rebuilt program objects. |
+| 10 | Traceability updated | Pass. 108 code rows are in the committed RTM-IMP-CPM-001 1.0.2. |
+| 11 | No unresolved critical defect | Pass. B-G6-001 is closed by the pinned API contract and the 400 path. No new critical defect was found. |
+| 12 | Bounded contexts preserved | Pass. The pure modules match the SDS. Catalog, the read model, and evidence HTTP share `readpath` because the SDS places them there. |
+
+Template §22.4, from RTM-IMP-CPM-001 1.0.2 and the route read in §13.3:
+
+1. Requirements without subsystem allocation: none in this matrix.
+2. Subsystem requirements without a source requirement: none.
+3. Requirements without a design reference: none.
+4. Requirements without an implementation reference: none in §3.
+5. Requirements without verification coverage: none lack a test-case id. All 108 cases are Not Executed.
+6. Implemented functionality without an approved requirement or API row: none. `POST /v1/tickets` is API-READ-009.
+
+## 13.5 Comment status
+
+| ID | Status | Finding |
+|---|---|---|
+| B-G6-001 | Closed | API-CPM-001 1.0.4 is the interface pin in G5-CPM-001 1.9.0. The route matches API-READ-009, including HTTP 400 when the body does not yield a `set_hash`. |
+| B-G6-002 | Closed | Unit-test commands in §13.2 passed. |
+| B-G6-003 | Closed | Both policy commands exited 0 on `b30f3eb`. |
+| B-G6-004 | Closed | The four local programs were rebuilt and `settle-flow` exited 0 on those objects. |
+| B-G6-005 | Closed | This review approves `b30f3eb`. |
+| B-G6-006 | Closed | §8.5. The executed sources are commit `b30f3eb`. The worktree was clean. |
+
+## 13.6 Observations
+
+| ID | Observation |
+|---|---|
+| A-G6-010 | Market Read Model SDS public interfaces stop at API-READ-007. API-READ-009 is in the API pin. The SDS already names `fill_journal` as the set index the route writes. |
+| A-G6-011 | DEV-STD-CPM-001 §4 still says the working tree differed from `HEAD`. §12 of that document says the later commit is the candidate revision. The paragraph in §4 is stale. |
+| A-G6-012 | `open_board` still allows `n` from 2 through `MAX_N`. Interval creates call `open_interval` first, and that function rejects `n` below 32. This review does not reopen that gap. |
+| A-G6-013 | An absent pool makes `put_fill` return success, and `put_ticket` then writes the memory index. `memory_forbidden_for_env` refuses `ALLOW_MEMORY_ONLY` outside local. The unit-test router uses no pool. |
+| A-G6-014 | GitHub Actions still does not run the policy commands. CICD-CPM-001 says a recorded local pass is the gate evidence. §13.2 is that record for `b30f3eb`. |
+| A-G6-015 | `session_keys.so` was not rebuilt. There is no `programs/session_keys` manifest. The existing object was loaded by `session_token_buy`. |
+
+A-G6-001 through A-G6-009 remain as written. None of them is a blocking comment.
+
+Baseline G6 is established at `b30f3eb`. Phase 7 may start. TEST-CPM-001 stays Not Executed. This review does not sign Gate P9.
