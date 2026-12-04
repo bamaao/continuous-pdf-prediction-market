@@ -1,7 +1,7 @@
 # Gate G7 — Release Baseline Review
 
 **Document ID:** G7-CPM-001
-**Version:** 1.1.0
+**Version:** 1.2.0
 **Status:** Recorded
 **Owner:** QA Lead
 **Author:** QA Lead
@@ -17,6 +17,7 @@
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | QA Lead | First Gate P9 review of the Phase 7 set. Gate P9 fails. Baseline G7 is not established. |
 | 1.1.0 | 2026-12-05 | QA Engineer | §8 records the execution rework. §1 is unchanged. Gate P9 stays FAIL. |
+| 1.2.0 | 2026-12-05 | QA Engineer | Records that commit `0edea3e` contains G6 1.7.0 and the Phase 7 execution. §1 is unchanged. Independent confirmation of that decision is still outstanding. |
 
 ## Approval
 
@@ -145,11 +146,11 @@ B-G7-001 through B-G7-007 remain open. Baseline G7 is not established. Gate P9 f
 
 # 8. Rework recorded after 1.0.0
 
-This section does not replace §1. The same session that wrote the Phase 7 set ran the commands in TER-CPM-001 1.1.0 §8.
+This section does not replace §1 or §4. Section 4 is the result of review 1.0.0. The table below is the status after TER-CPM-001 §8 and commit `0edea3e`. The same session that wrote the Phase 7 set ran those commands.
 
 | ID | Status after this rework | What changed |
 |---|---|---|
-| B-G7-001 | Open | The G6 1.7.0 text is still not the committed revision until a commit lands. This section does not make that commit by itself |
+| B-G7-001 | Open | Commit `0edea3e` contains G6 1.7.0. That text pins the implementation at `b30f3eb`, the parent of `0edea3e`. An independent reviewer has not confirmed that `HEAD` contains the decision. §2 still describes the tree before that commit |
 | B-G7-002 | Open | 25 of 108 cases passed. 83 remain Not Executed. TEST-CPM-001 §12 is not met |
 | B-G7-003 | Open | SEC-002, SEC-004, and SEC-006 passed. SEC-001, SEC-003, SEC-005, and SEC-007 are not closed |
 | B-G7-004 | Open | TC-TRD-NFR-002 passed. TC-TRD-NFR-001 was not measured |

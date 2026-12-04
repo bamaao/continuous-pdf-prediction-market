@@ -44,8 +44,8 @@ Gate P9 is **FAIL**. The reasons are G7-CPM-001. This file lists the artifacts t
 
 | Item | Value |
 |---|---|
-| Commit under discussion | `b30f3eb` |
-| Worktree | Dirty. G6 1.7.0 is uncommitted. The Phase 7 documents are uncommitted |
+| Commit under discussion | `0edea3e`, whose parent `b30f3eb` is the implementation G6 1.7.0 pins |
+| Worktree | G6 1.7.0 and the Phase 7 set are in `0edea3e` |
 | Git tag | None |
 
 A baseline pins one revision. This candidate is not that revision until the establishing G6 record and the verification evidence are in the commit a reviewer signs.
@@ -66,8 +66,8 @@ Versions below are the texts read on 2026-12-05. Inclusion in this table is not 
 | SEC-CPM-001 | Security Specification | 1.0.4 | Baselined at G5 |
 | API-CPM-001 | API Specification | 1.0.4 | Pinned by G5 1.9.0, as cited by G6 worktree 1.7.0 |
 | RTM-IMP-CPM-001 | Implementation Traceability Matrix | 1.0.2 | In Review |
-| RTM-VER-CPM-001 | Requirements Verification Matrix | 1.0.0 | In Review. All results Not Executed |
-| TER-CPM-001 | Test Execution Report | 1.0.0 | In Review |
+| RTM-VER-CPM-001 | Requirements Verification Matrix | 1.1.0 | In Review. 25 Passed, 83 Not Executed |
+| TER-CPM-001 | Test Execution Report | 1.1.0 | In Review |
 | TCR-CPM-001 | Test Coverage Report | 1.0.0 | In Review |
 | SEC-RPT-CPM-001 | Security Test Report | 1.0.0 | In Review |
 | PERF-RPT-CPM-001 | Performance Test Report | 1.0.0 | In Review |

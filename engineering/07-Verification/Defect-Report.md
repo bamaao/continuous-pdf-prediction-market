@@ -43,10 +43,10 @@ A defect in this report is a release blocker named by methodology §9.4 or by TE
 
 | ID | Severity | Status | §9.4 item | Statement | Required correction |
 |---|---|---|---|---|---|
-| DEF-G7-001 | Release-blocking | Open | 13, and the input to the phase | Committed G6-CPM-001 is 1.6.0. That decision says baseline G6 is not established and Phase 7 does not start. G6 1.7.0, which establishes the implementation baseline at `b30f3eb`, is an uncommitted worktree change | Commit the establishing review on the revision it pins, then have an independent reviewer confirm that `HEAD` contains it |
-| DEF-G7-002 | Release-blocking | Open | 1, 2, 6 | All 108 High cases in TEST-CPM-001 are Not Executed. The exit rule requires every case executed and Passed | Run the case steps on the environment in TEST-CPM-001 §5 and record actual results |
-| DEF-G7-003 | Release-blocking | Open | 3 | SEC-001 through SEC-007 were not executed | Run the verification method written on each control |
-| DEF-G7-004 | Release-blocking | Open | 4 | TC-TRD-NFR-001 and TC-TRD-NFR-002 were not measured. The durability-drill record table is empty | Measure the two in-scope cases. Record a drill row only when that drill is part of the release claim |
+| DEF-G7-001 | Release-blocking | Open | 13, and the input to the phase | G6 1.7.0, which establishes the implementation baseline at `b30f3eb`, is in commit `0edea3e`. An independent reviewer has not confirmed that `HEAD` contains that decision | An independent reviewer confirms that `HEAD` contains G6 1.7.0 |
+| DEF-G7-002 | Release-blocking | Open | 1, 2, 6 | 25 High cases passed in TER-CPM-001 §8. 83 High cases remain Not Executed. The exit rule requires every case executed and Passed | Run the remaining case steps and record actual results |
+| DEF-G7-003 | Release-blocking | Open | 3 | SEC-002, SEC-004, and SEC-006 passed. SEC-001, SEC-003, SEC-005, and SEC-007 are not closed | Run the verification method written on each remaining control |
+| DEF-G7-004 | Release-blocking | Open | 4 | TC-TRD-NFR-002 passed. TC-TRD-NFR-001 was not measured. The durability-drill record table is empty | Measure the fill budget the requirement defines. Record a drill row only when that drill is part of the release claim |
 | DEF-G7-005 | Release-blocking | Open | 5 | None of the 59 PAC-CPM-001 rows was executed | Execute the acceptance scenarios and record the observations |
 | DEF-G7-006 | Release-blocking | Open | 8, 10 | `scripts/deploy-staging.sh` and `scripts/staging-on-server.sh` were not run for this phase. No target showed `STAGING_OK` or `/ops` | Run the staging procedure on a Linux host and record the health results, including the operations view the baseline already defines |
 

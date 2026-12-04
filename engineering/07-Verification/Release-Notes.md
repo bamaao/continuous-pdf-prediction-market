@@ -49,7 +49,7 @@ These notes do not approve a release. Gate P9 has not passed.
 | Release date | None. This document is dated 2026-12-05 and is not a release |
 | Target environment | Not deployed by this phase |
 
-The worktree at the time of writing also held uncommitted G6 1.7.0 text and the Phase 7 documents. Those files are not inside `b30f3eb`. A build of `b30f3eb` alone does not contain this note.
+G6 1.7.0 and this note are in commit `0edea3e`. They are not inside `b30f3eb`. A build of `b30f3eb` alone does not contain this note.
 
 # 2. Intended contents
 
@@ -57,7 +57,7 @@ The candidate is the implementation Gate G6's worktree review described: wallet 
 
 # 3. Verification state
 
-TEST-CPM-001 1.0.3 was not executed. 108 of 108 cases are Not Executed. Acceptance scenarios were not executed. Security controls SEC-001 through SEC-007 were not executed. The fill budget and the grid rule were not measured. Staging deployment was not run.
+25 of 108 TEST-CPM-001 cases passed. 83 remain Not Executed. Acceptance scenarios were not executed. SEC-002, SEC-004, and SEC-006 passed. SEC-001, SEC-003, SEC-005, and SEC-007 are not closed. The grid rule passed. The fill budget was not measured. Staging deployment was not run.
 
 # 4. Upgrade and rollback
 

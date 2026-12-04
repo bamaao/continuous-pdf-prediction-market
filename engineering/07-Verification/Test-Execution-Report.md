@@ -37,7 +37,7 @@ The QA Lead has not accepted these results. Workflow §4.10 requires that accept
 | TCR-CPM-001 | Test Coverage Report | 1.0.0 |
 | DEF-CPM-001 | Defect Report | 1.0.0 |
 | ENV-SPEC-CPM-001 | Environment Specification | 1.0.2 |
-| G6-CPM-001 | Gate G6 — Implementation Baseline Review | 1.7.0 in the worktree; 1.6.0 at `b30f3eb` |
+| G6-CPM-001 | Gate G6 — Implementation Baseline Review | 1.7.0 in commit `0edea3e`; 1.6.0 at `b30f3eb` |
 
 # 1. Introduction
 
@@ -55,15 +55,13 @@ Verification levels in methodology §9.2, applied to the 108 cases. Validation o
 |---|---|
 | Case execution | The steps in TEST-CPM-001 §7 were run, and the actual result was written |
 | Inspection | Reading source or a prior review. TEST-CPM-001 §8 says inspection is not a pass |
-| Candidate revision | Git `b30f3eb` on `master`. The worktree also contains uncommitted G6 1.7.0 text |
+| Candidate revision | Implementation pin `b30f3eb`. G6 1.7.0 and this execution are in commit `0edea3e` |
 
 # 2. Revision and environment
 
-`HEAD` on 2026-12-05 is `b30f3ebfcb7e3b5845d9f3aee65a2acf2f0a7e45`, committed 2026-12-04 21:39 +0800. There are no git tags.
+The cases in §8 were run on the worktree whose parent is `b30f3ebfcb7e3b5845d9f3aee65a2acf2f0a7e45`. Commit `0edea3e` contains that execution, the tests it ran, and G6 1.7.0. There are no git tags.
 
-Committed `engineering/00-Governance/G6-Implementation-Baseline-Review.md` is version 1.6.0. Its decision says baseline G6 is not established and Phase 7 does not start. The worktree copy is version 1.7.0. That copy says baseline G6 is established at `b30f3eb` and Phase 7 may start. The 1.7.0 text is not in `b30f3eb`.
-
-This report does not choose the uncommitted decision as a committed baseline. DEF-G7-001.
+At `b30f3eb`, `engineering/00-Governance/G6-Implementation-Baseline-Review.md` is version 1.6.0. Its decision says baseline G6 is not established and Phase 7 does not start. Version 1.7.0 is in `0edea3e`. That text says baseline G6 is established at `b30f3eb` and Phase 7 may start. An independent reviewer has not confirmed that decision. DEF-G7-001 stays open for that confirmation.
 
 The environment named by TEST-CPM-001 §5 was not stood up for these cases. No local chain, PostgreSQL cluster, web issuer, gateway, or notification directory was started for a case. `CPM_ENV` was not set per case. ENV-SPEC-CPM-001 §3 says the testing environment is the host that runs the workspace tests. This phase did not start that host for TEST-CPM-001.
 

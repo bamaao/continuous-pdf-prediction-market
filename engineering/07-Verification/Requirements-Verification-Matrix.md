@@ -39,7 +39,7 @@ This matrix records status. It does not establish baseline G7.
 | RTM-SUB-CPM-001 | Subsystem Requirement Traceability Matrix | 1.0.2 |
 | PAC-CPM-001 | Product Acceptance Criteria | 1.0.2 |
 | TER-CPM-001 | Test Execution Report | 1.0.0 |
-| G6-CPM-001 | Gate G6 — Implementation Baseline Review | 1.7.0 in the worktree; 1.6.0 at `b30f3eb` |
+| G6-CPM-001 | Gate G6 — Implementation Baseline Review | 1.7.0 in commit `0edea3e`; 1.6.0 at `b30f3eb` |
 
 # 1. Introduction
 
