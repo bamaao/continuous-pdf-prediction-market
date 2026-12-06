@@ -55,14 +55,11 @@ pub mod risk {
         let book = &mut ctx.accounts.book;
         require!(book.market == market.key(), RiskError::WrongBook);
         require!(layer_id == POOL_LAYER, RiskError::BadLayer);
-        require!(capacity >= book.d_unit && premium > 0, RiskError::BadSize);
+        admit_quote_size(capacity, book.d_unit, premium)?;
         require!(profit_share_bps <= 10_000, RiskError::BadSize);
         require!(market.status == Status::Trading as u8, RiskError::Locked);
         let now = Clock::get()?.unix_timestamp;
-        require!(
-            now < market.close_ts && now < market.risk_lock_ts,
-            RiskError::Locked
-        );
+        admit_quote_clock(now, market.close_ts, market.risk_lock_ts)?;
         let attach = layer_attachment(book.d_unit, layer_id).ok_or(RiskError::BadLayer)?;
 
         let mut layer = ctx
@@ -156,10 +153,7 @@ pub mod risk {
         require!(!quote.cancelled, RiskError::Cancelled);
         require!(market.status == Status::Trading as u8, RiskError::Locked);
         let now = Clock::get()?.unix_timestamp;
-        require!(
-            now < market.close_ts && now < market.risk_lock_ts,
-            RiskError::Locked
-        );
+        admit_quote_clock(now, market.close_ts, market.risk_lock_ts)?;
         let idx = quote_index(&layer, qk)?;
         try_fill(book, &mut layer, quote, seat, idx, qk)?;
         Ok(())
@@ -170,10 +164,7 @@ pub mod risk {
         require!(market.status == Status::Trading as u8, RiskError::Locked);
         let now = Clock::get()?.unix_timestamp;
         // Same gate as quote/fill — no cancel after risk lock / close (blocks settle-time rank dodge).
-        require!(
-            now < market.close_ts && now < market.risk_lock_ts,
-            RiskError::Locked
-        );
+        admit_quote_clock(now, market.close_ts, market.risk_lock_ts)?;
         let qk = ctx.accounts.quote.key();
         require_keys_eq!(
             ctx.accounts.quote.market,
@@ -254,6 +245,16 @@ fn unwind_quote(
     quote.premium_owed = 0;
     quote.cancelled = true;
     Ok(capacity)
+}
+
+pub(crate) fn admit_quote_clock(now: i64, close_ts: i64, risk_lock_ts: i64) -> Result<()> {
+    require!(now < close_ts && now < risk_lock_ts, RiskError::Locked);
+    Ok(())
+}
+
+pub(crate) fn admit_quote_size(capacity: u64, minimum: u64, premium: u64) -> Result<()> {
+    require!(capacity >= minimum && premium > 0, RiskError::BadSize);
+    Ok(())
 }
 
 /// First slot a cancelled quote vacated (`live == 0`, nothing filled), else the next fresh slot.
@@ -696,3 +697,8 @@ mod tests {
         assert!(take < q.capacity);
     }
 }
+
+#[cfg(test)]
+mod g7_exec;
+#[cfg(test)]
+mod g7_pac;

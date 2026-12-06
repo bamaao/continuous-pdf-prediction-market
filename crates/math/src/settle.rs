@@ -96,6 +96,16 @@ pub fn payout_floor(rho: Q64, q_usdc: u64) -> u64 {
     (prod >> 64) as u64
 }
 
+/// \(\lfloor C_{\max}\cdot q / L\rfloor\), capped at the face.
+/// Q64.64 \(\rho\) truncates, so \(\lfloor\rho q\rfloor\) can be a dollar under this ratio.
+pub fn payout_ratio(c_max: u64, liability: u64, face: u64) -> u64 {
+    if face == 0 || liability == 0 || c_max == 0 {
+        return 0;
+    }
+    let pay = (c_max as u128).saturating_mul(face as u128) / (liability as u128);
+    pay.min(face as u128) as u64
+}
+
 /// $S_R=\alpha_R S$, $S_P=S-S_R$. $\alpha_R$ in bps.
 pub fn surplus_parts(s: u64, alpha_r_bps: u16) -> (u64, u64) {
     let sr = (s as u128).saturating_mul(alpha_r_bps.min(10_000) as u128) / 10_000;

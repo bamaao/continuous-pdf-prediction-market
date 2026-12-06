@@ -180,3 +180,6 @@ mod tests {
         assert!(raw.get("owner").is_none());
     }
 }
+
+#[cfg(test)]
+mod g7_exec;

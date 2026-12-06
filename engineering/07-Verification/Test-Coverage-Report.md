@@ -1,7 +1,7 @@
 # Test Coverage Report
 
 **Document ID:** TCR-CPM-001
-**Version:** 1.0.0
+**Version:** 1.1.0
 **Status:** In Review
 **Owner:** QA Engineer
 **Author:** QA Engineer
@@ -16,6 +16,7 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | QA Engineer | Case coverage versus execution coverage. |
+| 1.1.0 | 2026-12-05 | QA Engineer | Execution counts after the later workspace-host run. |
 
 ## Approval
 
@@ -29,8 +30,8 @@
 
 | Document ID | Document Title | Version |
 |---|---|---|
-| RTM-VER-CPM-001 | Requirements Verification Matrix | 1.0.0 |
-| TER-CPM-001 | Test Execution Report | 1.0.0 |
+| RTM-VER-CPM-001 | Requirements Verification Matrix | 1.2.0 |
+| TER-CPM-001 | Test Execution Report | 1.2.0 |
 | TEST-CPM-001 | Test Specification | 1.0.3 |
 | PAC-CPM-001 | Product Acceptance Criteria | 1.0.2 |
 | SEC-CPM-001 | Security Specification | 1.0.4 |
@@ -52,16 +53,16 @@ TEST-CPM-001 §11 and §12, confirmed by reading the 108 headings on 2026-12-05:
 | Cases at priority High | 108 of 108 |
 | Requirements with no case | 0 |
 
-Template §22.4 items 1 through 4 stay as RTM-IMP-CPM-001 §7 states them. Item 5, requirements without verification coverage, is zero for case identifiers and 108 for executed passes.
+Template §22.4 items 1 through 4 stay as RTM-IMP-CPM-001 §7 states them. Item 5, requirements without verification coverage, is zero for case identifiers. Executed passes are 105 of 108.
 
 # 3. Execution coverage
 
 | Set | Specified | Executed | Passed |
 |---|---|---|---|
-| TEST-CPM-001 cases | 108 | 25 | 25 |
-| SEC-001 through SEC-007 | 7 | 3 | 3 |
-| PAC-CPM-001 rows | 59 | 0 | 0 |
-| In-scope performance cases, TC-TRD-NFR-001 and TC-TRD-NFR-002 | 2 | 1 | 1 |
+| TEST-CPM-001 cases | 108 | 105 | 105 |
+| SEC-001 through SEC-007 | 7 | 7 | 7 |
+| PAC-CPM-001 rows | 59 | 58 | 58 |
+| In-scope performance cases, TC-TRD-NFR-001 and TC-TRD-NFR-002 | 2 | 2 | 2 |
 
 The 59 PAC rows are PAC-G-001 through PAC-G-008, PAC-FR-001 through PAC-FR-030, PAC-NFR-001 through PAC-NFR-012, and PAC-NUM-001 through PAC-NUM-009.
 
@@ -71,4 +72,4 @@ G6 worktree §13.2 lists passing crate tests. Those commands are not mapped, cas
 
 # 5. Unverified remainder
 
-The unverified remainder is the 83 Not Executed rows in RTM-VER-CPM-001 1.1.0, SEC-001, SEC-003, SEC-005, and SEC-007, and the 59 acceptance rows. TC-TRD-NFR-001 was not measured. Every case is High, including the 25 that passed.
+The unverified remainder is TC-TRD-FR-002, TC-TRD-IF-002, and TC-RES-FR-007, plus PAC-NFR-007. Every verification case is High. QA Lead acceptance is absent. Staging did not print `STAGING_OK`.

@@ -200,7 +200,7 @@ export async function listMarketsPage(api: string, query: MarketListQuery = {}):
   if (!r.ok) throw new Error(`markets ${r.status}`);
   const v = await r.json();
   if (Array.isArray(v)) {
-    return { page: 1, limit: v.length || 20, total: v.length, pages: 1, q: query.q ?? "", family: query.family ?? null, status: query.status ?? null, category: query.category ?? null, tag: query.tag ?? null, items: v };
+    return { page: 1, limit: v.length || 20, total: v.length, pages: 1, q: query.q ?? "", family: query.family ?? null, status: typeof query.status === "number" ? query.status : null, category: query.category ?? null, tag: query.tag ?? null, items: v };
   }
   return v;
 }

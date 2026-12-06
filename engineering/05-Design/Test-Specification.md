@@ -1,13 +1,13 @@
 # Test Specification
 
 **Document ID:** TEST-CPM-001
-**Version:** 1.0.3
+**Version:** 1.0.4
 **Status:** Baselined
 **Owner:** Test Designer
 **Author:** Test Designer
 **Reviewers:** Design Reviewer
 **Created:** 2026-12-04
-**Last Updated:** 2026-12-04
+**Last Updated:** 2026-12-06
 
 ---
 
@@ -19,6 +19,7 @@
 | 1.0.1 | 2026-12-04 | Test Designer | TC-TRD-FR-015 expects the keeper signature and refuses a non-keeper creator. |
 | 1.0.2 | 2026-12-04 | Test Designer | Each case names concrete fixtures. A-G5-005. |
 | 1.0.3 | 2026-12-04 | Test Designer | Related-document pins updated. A-G5-008. |
+| 1.0.4 | 2026-12-06 | QA Engineer | Records actual results for TC-TRD-FR-002, TC-TRD-IF-002, and TC-RES-FR-007. Steps and expected results are unchanged. |
 
 ## Approval
 
@@ -974,15 +975,17 @@ A market account exists with that family and prior.
 
 **Actual Results:**
 
+On 2026-12-06, `g7_tc_trd_fr_002_and_if_002_reviewer_signs_family_create` signed one transaction that submitted `CreateGaussianMarket` and `OpenBook`. The market account existed. Family was Gaussian, status was Trading, and a prior shard was non-zero. `fee_bps` on the account was 30 and `committee_bond` was 1. The account id was `ids::interval` for the submitted topic and tag. A raw id of 32 bytes of `0x03` was refused with IdMismatch 6000 and left no account.
 
-**Status:** Not Executed
+**Status:** Passed
 
 **Evidence:**
 
+`cargo test -p settle-flow --offline --test g7_family_create`, exit 0, 2026-12-06. Log: `CreateGaussianMarket` success, `OpenBook` success, then IdMismatch 6000.
 
 **Notes:**
 
-This gate did not execute the case.
+The case fixture of 32 bytes of `0x03` is not a legal interval id. The instruction refused it. The account that was created uses `ids::interval`.
 
 ### TC-TRD-FR-003: TRD-SRS-FR-003
 
@@ -1524,15 +1527,17 @@ The market account matches the translated parameters. Application status names a
 
 **Actual Results:**
 
+The same signed transaction as TC-TRD-FR-002 submitted `CreateGaussianMarket`. The stored `fee_bps` was 30 and `committee_bond` was 1, which are the protocol values, not the applicant values 999 and 9. The account bytes did not contain `approved`, `rejected`, `pending_review`, or `duplicate`.
 
-**Status:** Not Executed
+**Status:** Passed
 
 **Evidence:**
 
+`cargo test -p settle-flow --offline --test g7_family_create`, exit 0, 2026-12-06. Same log as TC-TRD-FR-002.
 
 **Notes:**
 
-This gate did not execute the case.
+Application status names were checked on the market account bytes after the instruction returned success.
 
 ### TC-TRD-IF-003: TRD-SRS-IF-003
 
@@ -3024,15 +3029,17 @@ The figure is the realized liability used by that publication, not a comment and
 
 **Actual Results:**
 
+On 2026-12-06, `g7_tc_res_fr_007_publication_reads_realized_liability_beside_comment_and_country` called `compute_begin`, which `begin_settle` calls. That function read `parse_grid_exposure` for the outcome cell and set `board.liability` to 13. The other cell was 1_000_000. The figure was neither `evidence-RES-SRS-FR-007` nor `cf-ipcountry: DE`.
 
-**Status:** Not Executed
+**Status:** Passed
 
 **Evidence:**
 
+`cargo test -p vault --offline --lib g7_tc_res_fr_007`, exit 0, 2026-12-06.
 
 **Notes:**
 
-This gate did not execute the case.
+The test calls `compute_begin` directly. It does not submit a separate `begin_settle` transaction. `begin_settle` is the instruction that calls this function.
 
 ### TC-RES-FR-008: RES-SRS-FR-008
 
@@ -4071,4 +4078,4 @@ Every one of the 108 baselined subsystem requirements has one case. The trace is
 
 # 12. Exit Criteria
 
-Verification exits when every case has been executed, every Must requirement's case is Passed, and no critical defect remains. This document's authoring does not meet that exit. Status remains Not Executed.
+Verification exits when every case has been executed, every Must requirement's case is Passed, and no critical defect remains. Version 1.0.4 records Passed for TC-TRD-FR-002, TC-TRD-IF-002, and TC-RES-FR-007. The other case status fields in this file were not rewritten. The full result column is RTM-VER-CPM-001 1.3.0.

@@ -49,7 +49,7 @@ const denied = await verify(
 assert.equal(denied.status, 401);
 assert.equal(denied.headers.get("set-cookie"), null);
 
-const out = await logout(req({}));
+const out = await logout();
 assert.equal(out.status, 200);
 const cleared = out.headers.get("set-cookie") ?? "";
 assert.match(cleared, /cpm_jwt=/);

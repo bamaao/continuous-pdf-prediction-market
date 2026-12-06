@@ -47,12 +47,8 @@ pub mod vault {
     /// Main-wallet deposit. Credits `available`. Mint must be `USDC_MINT`.
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
-        require_keys_eq!(
-            ctx.accounts.usdc_mint.key(),
-            USDC_MINT,
-            VaultError::WrongMint
-        );
-        require_keys_eq!(ctx.accounts.user_ata.mint, USDC_MINT, VaultError::WrongMint);
+        require_circle_usdc(&ctx.accounts.usdc_mint.key())?;
+        require_circle_usdc(&ctx.accounts.user_ata.mint)?;
 
         token::transfer(
             CpiContext::new(
@@ -78,12 +74,8 @@ pub mod vault {
     /// LIVE sessions require `trade_pending >= remaining + er_owed` (pending already locks that slice).
     pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         require!(amount > 0, VaultError::ZeroAmount);
-        require_keys_eq!(
-            ctx.accounts.owner.key(),
-            ctx.accounts.user.owner,
-            VaultError::NotOwner
-        );
-        require_keys_eq!(ctx.accounts.user_ata.mint, USDC_MINT, VaultError::WrongMint);
+        require_vault_owner(&ctx.accounts.owner.key(), &ctx.accounts.user.owner)?;
+        require_circle_usdc(&ctx.accounts.user_ata.mint)?;
 
         let mut locked =
             accounting::locked(ctx.accounts.user.reserved, ctx.accounts.user.trade_pending)?;
@@ -630,7 +622,7 @@ pub mod vault {
             VaultError::NotOwner
         );
         let max = protocol_tap_cap(&ctx.accounts.protocol.to_account_info())?;
-        require!(cap <= max, VaultError::TapCap);
+        admit_tap_cap(cap, max)?;
         let tap = &mut ctx.accounts.tap;
         tap.market = m.key();
         tap.cap = cap;
@@ -640,10 +632,7 @@ pub mod vault {
 
     pub fn claim_fees(ctx: Context<ClaimFees>) -> Result<()> {
         let m = &ctx.accounts.market;
-        require!(
-            ctx.accounts.authority.key() == m.platform,
-            VaultError::NotOwner
-        );
+        require_vault_owner(&ctx.accounts.authority.key(), &m.platform)?;
         settle::claim_fees_inner(&mut ctx.accounts.board, &mut ctx.accounts.user)?;
         Ok(())
     }
@@ -1240,6 +1229,21 @@ pub struct ReleaseChallengeBond<'info> {
 /// `Protocol` body: platform(32) + fee_bps(2) + fee_timing(1) + two i64 windows + committee_bond(8).
 /// Account offset includes the 8-byte discriminator. Must match `market::state::Protocol`.
 const PROTOCOL_TAP_CAP_OFF: usize = 8 + 32 + 2 + 1 + 8 + 8 + 8;
+
+pub fn require_circle_usdc(mint: &Pubkey) -> Result<()> {
+    require_keys_eq!(*mint, USDC_MINT, VaultError::WrongMint);
+    Ok(())
+}
+
+pub fn require_vault_owner(signer: &Pubkey, owner: &Pubkey) -> Result<()> {
+    require_keys_eq!(*signer, *owner, VaultError::NotOwner);
+    Ok(())
+}
+
+pub fn admit_tap_cap(cap: u64, max: u64) -> Result<()> {
+    require!(cap <= max, VaultError::TapCap);
+    Ok(())
+}
 
 fn protocol_tap_cap(protocol: &AccountInfo) -> Result<u64> {
     let data = protocol.try_borrow_data()?;
@@ -1871,3 +1875,8 @@ mod tests {
         assert_eq!(p.bond, 40);
     }
 }
+
+#[cfg(test)]
+mod g7_exec;
+#[cfg(test)]
+mod g7_pac;

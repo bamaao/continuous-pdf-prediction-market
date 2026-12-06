@@ -13,6 +13,7 @@ for one family main-flow WebM under tmp/playwright-lifecycle/video/.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -192,29 +193,59 @@ def stack_ok() -> dict:
     return out
 
 
+def trading_closed(page) -> bool:
+    """The board clock flips the ticket once a second. Reloading resets that clock
+    and the info fetch, so a reload loop can miss the label entirely."""
+    body = page.locator("body").inner_text().lower()
+    if "trading closed" not in body:
+        return False
+    buy = page.get_by_role("button", name=re.compile(r"^Buy (set|line)$", re.I))
+    if buy.count() and buy.first.is_enabled():
+        raise RuntimeError("closed market still has an enabled buy")
+    return True
+
+
 def wait_trading_closed(page, timeout_s: int) -> None:
     deadline = time.time() + timeout_s
     while time.time() < deadline:
-        body = page.locator("body").inner_text().lower()
-        if "trading closed" in body:
+        if trading_closed(page):
             return
-        page.wait_for_timeout(2000)
-        if time.time() + 3 > deadline:
-            break
-        page.reload(wait_until="networkidle")
-    # last chance — deadline may have passed without UI refresh
-    page.reload(wait_until="networkidle")
+        page.wait_for_timeout(1000)
+    grace = time.time() + 20
+    while time.time() < grace:
+        if trading_closed(page):
+            return
+        page.wait_for_timeout(1000)
+    raise RuntimeError("trading never showed closed")
 
 
 def ensure_session(page) -> None:
+    page.wait_for_function(
+        """() => {
+          const t = (document.body && document.body.innerText || '').toLowerCase();
+          return t.includes('open session') || t.includes('session live') || t.includes('sign in');
+        }""",
+        timeout=20_000,
+    )
     body = page.locator("body").inner_text().lower()
     if "session live" in body or "cap " in body:
         return
+    if "sign in" in body and page.get_by_role("button", name="Open session").count() == 0:
+        sign = page.get_by_role("button", name="Sign in")
+        if sign.count():
+            sign.first.click()
+            page.get_by_role("button", name="Open session").wait_for(timeout=20_000)
     btn = page.get_by_role("button", name="Open session")
     if btn.count() == 0:
         raise RuntimeError("Open session not available")
     btn.click()
-    flow.wait_session_live(page, timeout_ms=60_000)
+    try:
+        flow.wait_session_live(page, timeout_ms=60_000)
+    except Exception as e:
+        chrome = page.locator("body").inner_text()
+        start = chrome.lower().find("open session")
+        snippet = chrome[max(0, start) : start + 420].replace("\n", " | ")
+        raise RuntimeError(f"{e} | {snippet} | {flow.note_or_err(page)[:240]}") from e
 
 
 def aside_mask(page) -> str:
@@ -227,28 +258,25 @@ def mask_empty(hex_s: str) -> bool:
 
 
 def wait_buy_confirmed(page) -> None:
-    try:
-        flow.wait_text(page, "confirmed", timeout_ms=25_000)
+    # "unconfirmed" contains "confirmed", so match the receipt the desk writes.
+    page.wait_for_function(
+        """() => /confirmed\\s+[1-9A-HJ-NP-Za-km-z]{32,}/.test(document.body.innerText)""",
+        timeout=45_000,
+    )
+    m = re.search(r"/m/([1-9A-HJ-NP-Za-km-z]+)", page.url)
+    if not m:
         return
-    except PwTimeout:
-        body = page.locator("aside").inner_text() + "\n" + page.locator("body").inner_text()
-        if "confirmed" in body.lower():
-            return
-        nonce = page.locator("aside input[type='number']").nth(1)
-        if nonce.count():
-            try:
-                cur = nonce.input_value()
-                nonce.fill(str(int(cur or "1") + 1))
-            except Exception:
-                pass
-        buy = page.get_by_role("button", name="Buy set")
-        if buy.count() == 0:
-            buy = page.get_by_role("button", name="Buy line")
-        if buy.count() == 0:
-            buy = page.locator("aside button").filter(has_text=re.compile(r"Buy (set|line)", re.I))
-        if buy.count() and buy.first.is_enabled():
-            buy.first.click()
-        flow.wait_text(page, "confirmed", timeout_ms=45_000)
+    market = m.group(1)
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        try:
+            info = api_json(f"/v1/markets/{market}/info")
+            if int(info.get("stake_usdc") or 0) > 0 or int(info.get("tickets") or 0) > 0:
+                return
+        except Exception:
+            pass
+        time.sleep(1)
+    raise RuntimeError("buy receipt landed but the market still has no stake")
 
 
 def buy_for_family(page, family: str, stamp: str = "") -> None:
@@ -291,22 +319,17 @@ def buy_for_family(page, family: str, stamp: str = "") -> None:
     if bars.count() < 1:
         raise RuntimeError(f"no PDF bars (count={bars.count()})")
 
-    # Board hydrates with cell 0 selected. Clicking it toggles OFF → mask=00 empty set.
+    # The left-hand cells of a Gaussian are empty. Buy the tallest bar so the set has a price.
     page.wait_for_timeout(400)
+    heights = bars.evaluate_all("els => els.map(e => e.getBoundingClientRect().height)")
+    peak = max(range(len(heights)), key=lambda i: heights[i]) if heights else 0
+    bars.nth(peak).click()
+    page.wait_for_timeout(300)
     mx = aside_mask(page)
     if mask_empty(mx):
-        bars.nth(0).click()
+        bars.nth(peak).click()
         page.wait_for_timeout(300)
         mx = aside_mask(page)
-    if family != "Bernoulli" and bars.count() > 1:
-        # add a second cell without toggling the first off
-        bars.nth(1).click()
-        page.wait_for_timeout(300)
-        mx = aside_mask(page)
-        if mask_empty(mx):
-            bars.nth(0).click()
-            page.wait_for_timeout(300)
-            mx = aside_mask(page)
     if mask_empty(mx):
         raise RuntimeError(f"{family} empty mask after select: {page.locator('aside').inner_text()[:160]}")
 
@@ -386,7 +409,7 @@ def submit_application(
     page.wait_for_timeout(400)
     n_grid = demo.get("n_grid")
     if family in ("Gaussian", "Lognormal") and page.get_by_label("n_grid / atoms").count():
-        page.get_by_label("n_grid / atoms").select_option(str(n_grid or "8"))
+        page.get_by_label("n_grid / atoms").select_option(str(n_grid or "32"))
     if early_void and family == "Bernoulli":
         box = page.get_by_role("checkbox", name=re.compile(r"early occurrence", re.I))
         if box.count() and not box.first.is_checked():
@@ -546,21 +569,16 @@ def click_if(root, name: str, timeout_ms: int = 8_000, page=None) -> str:
 def claim_lp(page, market: str) -> str:
     """Draw H / premium / surplus / fund cover on /lp after Lock ρ. Cover is platform-signed."""
     bits: list[str] = []
-    settled = False
-    for i in range(24):
-        page.goto(BASE + "/lp", wait_until="networkidle")
-        if RECORD_VIDEO and i == 0:
-            human_pause(page, "lp-desk", step=True)
-        row = page.locator("li").filter(has_text=market[:8])
+    page.goto(BASE + "/lp", wait_until="load")
+    if RECORD_VIDEO:
+        human_pause(page, "lp-desk", step=True)
+    row = page.locator("li").filter(has_text=market[:8])
+    draw = row.get_by_role("button", name="Draw H")
+    try:
+        draw.first.wait_for(timeout=20_000)
+    except PwTimeout:
         if row.count() == 0:
-            row = page.locator("li").filter(has_text=market)
-        if row.count() and row.first.get_by_role("button", name="Draw H").count():
-            settled = True
-            break
-        page.wait_for_timeout(1500)
-    if row.count() == 0:
-        return "no_quote_row"
-    if not settled:
+            return "no_quote_row"
         return "not_settled"
     human_pause(page, "lp-row", step=True)
     for label in ("Draw H", "Premium", "Surplus", "Fund cover"):
@@ -743,6 +761,37 @@ def wait_proposed(page, market: str, timeout_s: int = 90) -> None:
     raise RuntimeError("submit_result never indexed (has_proposed still false)")
 
 
+def open_report_window(page, market: str, timeout_s: int = 90) -> None:
+    """Wallet chrome hydrates after load, so Open window is not clickable on the first paint."""
+    deadline = time.time() + timeout_s
+    clicked = False
+    last_note = ""
+    while time.time() < deadline:
+        try:
+            res = api_json(f"/v1/markets/{market}/resolution")
+            if res.get("members") is not None or res.get("phase_name"):
+                return
+        except Exception:
+            pass
+        # One click. A second resolve_open hits "already in use" while the indexer is still behind.
+        btn = page.get_by_role("button", name="Open window", exact=True)
+        if not clicked and btn.count() and btn.first.is_enabled():
+            btn.first.click()
+            clicked = True
+        try:
+            for line in page.locator("body").inner_text().splitlines():
+                low = line.lower()
+                if "already in use" in low or "resolve_open" in low:
+                    last_note = line.strip()[:240]
+                    if "already in use" in low:
+                        clicked = True
+        except Exception:
+            pass
+        page.wait_for_timeout(1000)
+    why = last_note or ("Open window was never enabled" if not clicked else "click did not index a resolution")
+    raise RuntimeError(f"report window did not open | {why}")
+
+
 def wait_report_form(page, market: str, timeout_s: int = 90) -> None:
     """After resolve_open, indexer lag can leave the UI on 'Open window' even though the sig landed.
     Poll /resolution and reload until Propose / Submit / Waiting appears."""
@@ -772,9 +821,7 @@ def wait_report_form(page, market: str, timeout_s: int = 90) -> None:
 
 def resolve_and_settle(page, family: str, market: str, stamp: str = "") -> None:
     human_goto(page, f"{BASE}/resolve/{market}", "resolve-desk")
-    open_btn = page.get_by_role("button", name="Open window")
-    if open_btn.count() and open_btn.first.is_enabled():
-        human_click(open_btn, page, "Open window")
+    open_report_window(page, market)
     wait_report_form(page, market)
     human_pause(page, "resolve-form", step=True)
     fill_outcome(page, family, stamp)
@@ -1483,6 +1530,66 @@ def write_report(stack: dict) -> Path:
     return path
 
 
+def run_ops(page) -> FamilyRun:
+    """UJ-005: /ops shows the health figures and has no vault withdraw."""
+    run = FamilyRun(family="Ops")
+    t0 = time.time()
+    try:
+        page.goto(BASE + "/ops", wait_until="load")
+        page.get_by_role("heading", name="Ops").wait_for(timeout=20_000)
+        body = page.locator("body").inner_text()
+        folded = body.casefold()
+        required = ("Lag", "Vault mint", "Keeper heartbeat", "C_P pool", "LP cover pool", "No Vault withdraw")
+        missing = [k for k in required if k.casefold() not in folded]
+        withdraw = page.get_by_role("button", name=re.compile(r"^Withdraw$", re.I))
+        if missing or withdraw.count():
+            raise RuntimeError(f"missing={missing} withdraw_buttons={withdraw.count()}")
+        record(run, "ops-read", True, t0, "read-only health", shot(page, "ops-01"))
+        run.ok = True
+    except Exception as e:
+        run.error = str(e)[:500]
+        run.ok = False
+        record(run, "fatal", False, time.time(), run.error, shot(page, "ops-fatal"))
+        flow.out(f"FATAL Ops: {run.error}")
+    return run
+
+
+def clear_stale_session(kp) -> None:
+    """A live Session leaves fee dust in trade_pending. The next Open session then
+    fails SyncVaultFirst, and the desk never reclaims that dust itself."""
+    owner = kp.pubkey()
+    rpc = flow.Client(flow.RPC, commitment=flow.Confirmed)
+    market = flow.Pubkey.from_string("Market1111111111111111111111111111111111111")
+    session, _ = flow.Pubkey.find_program_address([b"session", bytes(owner)], market)
+    if rpc.get_account_info(session).value is None:
+        flow.out("no protocol session to clear")
+        return
+    try:
+        sig = flow.send_ixs(rpc, kp, [flow.compose("revoke_session", owner=str(owner))])
+        flow.out(f"revoked stale session {sig}")
+    except Exception as e:
+        flow.out(f"revoke session: {e}")
+    protocol, _ = flow.Pubkey.find_program_address([b"protocol"], market)
+    user, _ = flow.Pubkey.find_program_address([b"user", bytes(owner)], flow.VAULT)
+    disc = hashlib.sha256(b"global:reclaim_trade_pending").digest()[:8]
+    reclaim = flow.Instruction(
+        market,
+        disc,
+        [
+            flow.AccountMeta(owner, True, False),
+            flow.AccountMeta(session, False, True),
+            flow.AccountMeta(protocol, False, False),
+            flow.AccountMeta(user, False, True),
+            flow.AccountMeta(flow.VAULT, False, False),
+        ],
+    )
+    try:
+        sig = flow.send_ixs(rpc, kp, [reclaim])
+        flow.out(f"reclaimed trade_pending {sig}")
+    except Exception as e:
+        flow.out(f"reclaim trade_pending: {e}")
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     flow.OUT = OUT / "flow-misc"
@@ -1510,6 +1617,7 @@ def main() -> int:
 
     try:
         kp = flow.fund_chain()
+        clear_stale_session(kp)
     except Exception as e:
         flow.out(f"fund_chain failed: {e}")
         path = write_report(stack)
@@ -1517,6 +1625,22 @@ def main() -> int:
         return 1
     proto = ensure_official_protocol(kp)
     flow.out(f"official protocol: {proto}")
+    from solana.rpc.api import Client
+
+    rpc = Client(RPC)
+    try:
+        flow.send_ixs(
+            rpc,
+            kp,
+            [flow.compose("init_committee", owner=str(kp.pubkey()), members=[str(kp.pubkey())], m=1)],
+        )
+        flow.out(f"committee init after protocol {kp.pubkey()}")
+    except Exception as e:
+        msg = str(e).lower()
+        if "already in use" in msg or "0x0" in msg:
+            flow.out("committee already live")
+        else:
+            flow.out(f"committee init after protocol failed: {e}")
     secret = list(bytes(kp))
 
     video_path = None
@@ -1543,7 +1667,8 @@ def main() -> int:
         page.wait_for_load_state("networkidle")
         human_pause(page, "portfolio", step=True)
         demo_root = load_demo_data()
-        deposit_amt = str(demo_root.get("deposit_usdc") or 50000)
+        # open_session locks remaining_usdc (20_000) plus 8 * SYNC_SEAT_FEE_USDC (80_000).
+        deposit_amt = str(demo_root.get("deposit_usdc") or 200_000)
         fund_cp_amt = str(demo_root.get("fund_cp_usdc") or 10)
         if USE_DEMO_DATA and demo_root:
             flow.out(f"demo data ← {DEMO_DATA_PATH}")
@@ -1551,9 +1676,9 @@ def main() -> int:
         human_pause(page, "after-fill-deposit")
         human_click(page.get_by_role("button", name="Deposit", exact=True), page, "Deposit")
         try:
-            flow.wait_text(page, "deposit", timeout_ms=45_000)
+            flow.wait_text(page, "deposit confirmed", timeout_ms=45_000)
         except PwTimeout:
-            flow.out("deposit note timeout — continuing")
+            raise RuntimeError("deposit did not confirm | " + flow.note_or_err(page)[:400])
         human_pause(page, "after-deposit", step=True)
         shot(page, "00-deposit")
 
@@ -1576,6 +1701,8 @@ def main() -> int:
         for fam in families:
             # Fresh stamp slice so topics stay unique under retries
             RUNS.append(run_family(page, fam, f"{stamp}{fam[:1].lower()}"))
+
+        RUNS.append(run_ops(page))
 
         extra = os.environ.get("LIFECYCLE_BRANCHES", "1") != "0"
         if extra:

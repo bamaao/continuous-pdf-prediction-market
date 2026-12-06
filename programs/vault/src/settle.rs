@@ -10,7 +10,8 @@ use anchor_lang::prelude::*;
 use math::football;
 use math::outcome::outcome_cell;
 use math::settle::{
-    c_max, c_p_alloc, payout_floor, r_net, recovery_rate, surplus, surplus_split, ticket_face, usdc,
+    c_max, c_p_alloc, payout_floor, payout_ratio, r_net, recovery_rate, surplus, surplus_split,
+    ticket_face, usdc,
 };
 use math::{sort_bids, waterfall_pay, Bid, Q64};
 
@@ -486,7 +487,11 @@ pub fn pay_winner_clean(
     if face_usdc == 0 {
         return Ok(0);
     }
-    let pay = payout_floor(Q64::from_raw(board.rho_raw), face_usdc);
+    let pay = if board.liability > 0 {
+        payout_ratio(board.c_max, board.liability, face_usdc)
+    } else {
+        payout_floor(Q64::from_raw(board.rho_raw), face_usdc)
+    };
     board.dust = board
         .dust
         .saturating_add(rho_dust(board.rho_raw, face_usdc, pay));

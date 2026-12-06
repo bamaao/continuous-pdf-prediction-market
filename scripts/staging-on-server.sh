@@ -83,7 +83,9 @@ start_bg() {
   local log="$LOG_DIR/$name.log"
   stop_pidfile "$name"
   echo "start $name -> $log"
-  nohup env "$@" >>"$log" 2>&1 &
+  # setsid keeps the child after this script's shell exits. nohup is not enough:
+  # bash resets SIGHUP, so the web `bash -lc` wrapper died with the WSL session.
+  setsid env "$@" >>"$log" 2>&1 </dev/null &
   echo $! >"$RUN_DIR/$name.pid"
 }
 
@@ -149,7 +151,7 @@ fi
 
 CPM="${CPM:-$ROOT/target/release/cpm}"
 API_BIN="${API_BIN:-$ROOT/target/release/market-api}"
-GW_BIN="${GW_BIN:-$ROOT/target/release/gateway}"
+GW_BIN="${GW_BIN:-$ROOT/target/release/trading-gateway}"
 for bin in "$CPM" "$API_BIN" "$GW_BIN"; do
   [[ -x "$bin" ]] || {
     echo "missing binary: $bin (run with STAGING_REMOTE_BUILD=1)"
@@ -220,6 +222,8 @@ if [[ "$DO_RESTART" == "1" ]]; then
     OPERATOR_PUBKEYS="${OPERATOR_PUBKEYS:-}" \
     INDEXER_POLL_MS="${INDEXER_POLL_MS:-60000}" \
     INDEX_LAG_SHED_SLOTS="${INDEX_LAG_SHED_SLOTS:-128}" \
+    PROTOCOL_REPORT_WINDOW_SECS="${PROTOCOL_REPORT_WINDOW_SECS:-86400}" \
+    PROTOCOL_CHALLENGE_SECS="${PROTOCOL_CHALLENGE_SECS:-3600}" \
     NOTIFY_DIR="${NOTIFY_DIR}" \
     JOURNAL_REPLICA_DIR="${JOURNAL_REPLICA_DIR}" \
     JOURNAL_OBJECT_DIR="${JOURNAL_OBJECT_DIR}" \
@@ -243,7 +247,7 @@ if [[ "$DO_RESTART" == "1" ]]; then
     NEXT_PUBLIC_CHAIN_ID="${PUBLIC_CHAIN_ID:-devnet}" \
     PORT="${WEB_PORT:-3000}" \
     HOSTNAME="${WEB_HOSTNAME:-127.0.0.1}" \
-    bash -lc "cd '$ROOT/apps/web' && exec npx next start -H '${WEB_HOSTNAME:-127.0.0.1}' -p '${WEB_PORT:-3000}'"
+    bash -lc "cd '$ROOT/apps/web' && trap '' HUP && exec npx next start -H '${WEB_HOSTNAME:-127.0.0.1}' -p '${WEB_PORT:-3000}'"
 
   api_host="${LISTEN_API:-127.0.0.1:8080}"
   gw_host="${LISTEN_GW:-127.0.0.1:8081}"

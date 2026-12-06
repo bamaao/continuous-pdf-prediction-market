@@ -2571,3 +2571,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod g7_exec;

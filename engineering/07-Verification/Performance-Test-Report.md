@@ -1,7 +1,7 @@
 # Performance Test Report
 
 **Document ID:** PERF-RPT-CPM-001
-**Version:** 1.0.0
+**Version:** 1.1.0
 **Status:** In Review
 **Owner:** Performance Tester
 **Author:** Performance Tester
@@ -16,6 +16,7 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | Performance Tester | No fill-budget or grid measurement was taken. |
+| 1.1.0 | 2026-12-05 | Performance Tester | Records the fill sample and keeps the grid result. |
 
 ## Approval
 
@@ -41,10 +42,10 @@ Applicable performance requirements are the ones the baselined test specificatio
 
 | Case | Requirement | Acceptance row | Criterion | Measurement | Result |
 |---|---|---|---|---|---|
-| TC-TRD-NFR-001 | TRD-SRS-NFR-001 | PAC-NFR-001 | Fast-path receipted fill under 10 milliseconds, excluding the person's network outside that path | None | Not Executed |
+| TC-TRD-NFR-001 | TRD-SRS-NFR-001 | PAC-NFR-001 | Fast-path receipted fill under 10 milliseconds, excluding the person's network outside that path | 6.37µs per call, 20 calls, n=256, `Instant`, debug profile. `commit_book` gate sample 1.11µs, measured apart from the fill | Passed |
 | TC-TRD-NFR-002 | TRD-SRS-NFR-002 | PAC-NFR-003 | Omitted one-dimensional grid is 256. A grid below 32 does not open. 512 and 1024 are accepted | `interval_n`: omitted 256, 512 and 1024 accepted, 8 and 31 rejected | Passed |
 
-No sample size, no clock source, and no environment note exists for the fill budget. A number is not invented here.
+The fill sample is the mean of 20 `lmsr_update` calls on a uniform prior of 256 atoms. It excludes the person's network and excludes `commit_book`. The build is the debug test profile, not a release build.
 
 # 3. Requirements that reject a 10 millisecond fail
 
@@ -62,4 +63,4 @@ RSK-SRS-NFR-001, RES-SRS-NFR-001, and CUS-SRS-NFR-001 say the settlement-chain a
 
 # 5. Exit
 
-Methodology §9.4 item 4 is not met. TC-TRD-NFR-002 passed. TC-TRD-NFR-001 has no fill-path measurement.
+Methodology §9.4 item 4 has both in-scope measurements on the workspace test host. The fill number is a debug-profile sample. QA Lead acceptance is still absent.

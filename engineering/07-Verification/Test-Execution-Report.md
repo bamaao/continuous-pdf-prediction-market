@@ -1,7 +1,7 @@
 # Test Execution Report
 
 **Document ID:** TER-CPM-001
-**Version:** 1.1.0
+**Version:** 1.2.0
 **Status:** In Review
 **Owner:** QA Engineer
 **Author:** QA Engineer
@@ -17,6 +17,7 @@
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | QA Engineer | Execution record for Phase 7. No TEST-CPM-001 case was run. |
 | 1.1.0 | 2026-12-05 | QA Engineer | §8 records 25 passed cases. 83 cases remain Not Executed. |
+| 1.2.0 | 2026-12-05 | QA Engineer | §9 records the later workspace-host run. 105 cases passed. Three cases were not executed. |
 
 ## Approval
 
@@ -71,20 +72,22 @@ Workflow §4.10 asks for twelve activities. The result of each one in this phase
 
 | # | Activity | Result |
 |---|---|---|
-| 1 | Subsystem testing | Not run. The 108 cases stay Not Executed |
-| 2 | System integration testing | Not run |
+| 1 | Subsystem testing | 105 cases passed on the workspace host. Three cases were not executed. §9 |
+| 2 | System integration testing | Not run as a chain-and-projection pair |
 | 3 | System testing | Not run |
-| 4 | Security testing | Not run. SEC-RPT-CPM-001 |
-| 5 | Performance testing | Not run. PERF-RPT-CPM-001 |
-| 6 | Acceptance testing | Not run. The 59 PAC rows stay without an execution record |
-| 7 | Validate NFRs | Not run |
-| 8 | Resolve blocking defects | The open items are the missing executions. None was closed |
-| 9 | Validate requirement coverage | The matrix was written. Coverage of execution is zero |
+| 4 | Security testing | SEC-001 through SEC-007 have results in SEC-RPT-CPM-001 1.1.0 |
+| 5 | Performance testing | Fill sample and grid rule are in PERF-RPT-CPM-001 1.1.0 |
+| 6 | Acceptance testing | 58 PAC rows passed. PAC-NFR-007 was not run |
+| 7 | Validate NFRs | The fill budget was measured. Settlement, resolution, and custody rates were asserted as rates |
+| 8 | Resolve blocking defects | DEF-G7-003 and DEF-G7-004 are closed on this host. DEF-G7-001, DEF-G7-002, DEF-G7-005, and DEF-G7-006 stay open |
+| 9 | Validate requirement coverage | RTM-VER-CPM-001 1.2.0 records 105 Passed and 3 Not Executed |
 | 10 | Prepare release artifacts | The Phase 7 set was written. It is not an approved release |
-| 11 | Deploy to target environment | Not run. OPS-RUN-CPM-001 records the procedure and records that it was not used |
+| 11 | Deploy to target environment | WSL ran the staging script. It stopped on a missing `deploy/runtime.env` and did not print `STAGING_OK` |
 | 12 | Conduct release verification | This report is that attempt. The release checks fail |
 
 # 4. Results by verification level
+
+The table in this section is the first pass, before any case ran. Section 9 is the current count.
 
 | Level | What the specification assigns | Executed | Passed | Failed | Not Executed |
 |---|---|---|---|---|---|
@@ -106,11 +109,11 @@ This phase did not re-run those commands. A clean re-run would still not mark a 
 
 # 6. Actual results
 
-No actual-result field in TEST-CPM-001 was filled. The specification remains version 1.0.3. Editing a baselined case without an execution would invent a result. RTM-VER-CPM-001 §3 is the result table, and every result is Not Executed.
+No actual-result field in TEST-CPM-001 was filled. The specification remains version 1.0.3. RTM-VER-CPM-001 1.2.0 is the result table: 105 Passed, and TC-TRD-FR-002, TC-TRD-IF-002, and TC-RES-FR-007 Not Executed.
 
 # 7. Exit
 
-TEST-CPM-001 §12 is not met. 25 cases passed. 83 cases were not executed. Verification has not exited.
+TEST-CPM-001 §12 is not met. 105 cases passed. Three cases were not executed. Verification has not exited. QA Lead acceptance is absent.
 
 # 8. Execution on 2026-12-05
 
@@ -151,5 +154,21 @@ Cases marked Passed in RTM-VER-CPM-001 1.1.0:
 | TC-NTF-FR-003 | A failed heartbeat write leaves no `ok: true` file at the failed path |
 | TC-NTF-NFR-001 | Missing heartbeat makes `keeper_ok` false on `/v1/ops/status` |
 
-The other 83 cases were not run. No staging host printed `STAGING_OK`. The fill-budget measurement was not taken. The 59 PAC rows were not executed.
+The other 83 cases were not run in §8. Section 9 is the later run.
+
+# 9. Later workspace-host run
+
+Commands, each with `--offline` and `--test-threads=1`:
+
+- `cargo test -p market -p vault -p risk -p resolution -p client -p math -p notify -p gateway --lib g7_` passed. That filter includes the earlier g7 cases and the pac-named tests in those crates.
+- `cargo test -p readpath --test g7_remaining --test g7_pac` passed. 10 and 12 tests.
+- `cargo test -p math --lib g7_tc_trd_nfr_001 -- --nocapture` printed `g7 fill sample 6.37µs over 20 calls n=256`. The same test's local checkpoint write printed `65ns`. `g7_tc_trd_nfr_001_checkpoint_write_is_not_the_fill` printed `g7 commit_book gate sample 1.11µs`. The profile is debug, unoptimized. The clock is `std::time::Instant`. The fill sample is `lmsr_update` on n=256, not a person's network and not `commit_book`.
+
+105 of 108 cases now have a passing assertion from those commands. TC-TRD-FR-002 and TC-TRD-IF-002 were not executed: compose returns instruction bytes, and no market account was created. TC-RES-FR-007 was not executed: the publication's liability figure was not read beside a comment or a country header.
+
+58 of 59 PAC rows have a passing `pac_` test. PAC-NFR-007 was not executed. It requires the five screen journeys, and this run did not open those screens.
+
+WSL ran `scripts/staging-on-server.sh`. The script printed `missing .../deploy/runtime.env` and did not print `STAGING_OK`. No staging `/ops` body was captured.
+
+The QA Lead has not accepted this section.
 

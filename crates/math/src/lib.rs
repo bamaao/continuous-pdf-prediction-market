@@ -17,6 +17,9 @@ pub use lmsr::{
 pub use outcome::outcome_cell;
 pub use q64::Q64;
 pub use settle::{
-    c_max, c_p_alloc, layer_loss, payout_floor, r_net, recovery_rate, surplus, surplus_cover,
+    c_max, c_p_alloc, layer_loss, payout_floor, payout_ratio, r_net, recovery_rate, surplus, surplus_cover,
     surplus_parts, surplus_split, ticket_face, usdc, usdc_charge,
 };
+
+#[cfg(test)]
+mod g7_pac;

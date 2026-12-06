@@ -1,13 +1,13 @@
 # Deployment and Operations Runbook
 
 **Document ID:** OPS-RUN-CPM-001
-**Version:** 1.0.0
+**Version:** 1.3.0
 **Status:** In Review
 **Owner:** Release Engineer
 **Author:** Release Engineer
 **Reviewers:** QA Lead
 **Created:** 2026-12-05
-**Last Updated:** 2026-12-05
+**Last Updated:** 2026-12-06
 
 ---
 
@@ -16,6 +16,9 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | Release Engineer | Procedures taken from the baselined operations architecture and the staging scripts. This phase did not run them. |
+| 1.1.0 | 2026-12-05 | Release Engineer | Records the WSL run that stopped on a missing runtime file. |
+| 1.2.0 | 2026-12-06 | QA Engineer | Records `STAGING_OK` and the validator load of `target/deploy` objects built without `genesis-open`. |
+| 1.3.0 | 2026-12-06 | Release Engineer | §1.3, §8, and §9 record the same run: `STAGING_OK`, the `/ops` body, and the screen journeys on `target/deploy/market.so` `d3d18af5`. |
 
 ## Approval
 
@@ -25,7 +28,7 @@
 | Technical Reviewer | QA Lead | Pending |  |
 | Approver | Release Authority | Pending |  |
 
-Writing the procedure is not a validation of the procedure. DEF-G7-006 stays open.
+Writing the procedure is not a validation of the procedure. §1.3, §8, and §9 record the 2026-12-06 run that printed `STAGING_OK`, captured `/ops`, and finished UJ-001 through UJ-005 on `target/deploy/market.so`.
 
 ## Related Documents
 
@@ -49,7 +52,15 @@ Staging and the production shape ENV-SPEC-CPM-001 §5 describes. Development on 
 
 ## 1.3 Execution state
 
-On 2026-12-05 this phase did not log into a staging host, did not run `scripts/deploy-staging.sh`, and did not run `scripts/staging-on-server.sh`. No `STAGING_OK` line was captured.
+On 2026-12-06 the market program was rebuilt with `cargo-build-sbf --manifest-path programs/market/Cargo.toml` and `MARKET_BUILD_FEATURES` unset. `target/deploy/market.so` sha256 is `d3d18af5db253d4e3dd0d6d1eaf50b514a2c7cf46325eecca87e944136f1b716`, 1,354,360 bytes. `GENESIS_AUTHORITY` in that build is `Co47jLRRZ37hJMQCum6exLJwqPyNa9xS6ay4UZ9KvLMH`, the staging deployer. The placeholder `Gen1111111111111111111111111111111111111111` remains the rejected constant.
+
+A new `solana-test-validator` on port 8899, ledger `/tmp/cpm-staging-ledger`, loads `target/deploy/vault.so`, `market.so`, `resolution.so`, and `risk.so`. `tmp/cpm-g7-sbf/market.so` is not loaded.
+
+`init_protocol` on that market object: signer `ExNwWWeD2yfSek6RQXKunfQ2WF5oFFQx6Y7e8CLeoeBB` was refused with NotOfficial 6039 at `programs/market/src/lib.rs:151`. The log names that signer on the left and `Co47jLRRZ37hJMQCum6exLJwqPyNa9xS6ay4UZ9KvLMH` on the right. The deployer then succeeded: signature `3JrRdPJWJDmB7j9RXKwH2ePppvvCd96s2ZhzeDiggRqNKTsmQPAnVXBjxjjU9QTYJNxeVMby69sUeMgtZ1vZ4gDu`, protocol `5qpqkJuUwt8dKroGvKrrhzv3DSDKojdqCWCjGFhGPKq1`.
+
+`scripts/staging-on-server.sh` then ran with `STAGING_REMOTE_BUILD=0`, `STAGING_DEPLOY_PROGRAMS=0`, and `STAGING_CHAIN_BOOTSTRAP=0`. It printed `STAGING_OK` and exited 0. The market sha256 was unchanged. The Market API process for the screen run had `PROTOCOL_REPORT_WINDOW_SECS=90` and `PROTOCOL_CHALLENGE_SECS=8`. Program deploy and chain bootstrap stayed off. The 2026-12-05 run that stopped on a missing runtime file is the earlier record in version 1.1.0.
+
+UJ-001 through UJ-005 then ran on that same market object. `tmp/playwright-lifecycle/report.md` generated 2026-12-06 07:17:27 UTC has verdict PASS. Gaussian market `GT5mMufjvxy2yGxVLvD1Aw25pzGEsE7VZko58DarE8T4` went through create+review, open-session, trade confirmed, auction-quote, wait-close, resolve+settle Lock ρ, lp-claims, platform-claims, and portfolio `claim_buttons=0`. The ops step is `ops-read`. The payer was `Co47jLRRZ37hJMQCum6exLJwqPyNa9xS6ay4UZ9KvLMH`. That market is the first board in the §8 status body.
 
 # 2. System Overview
 
@@ -115,7 +126,7 @@ On the host, `bash scripts/staging-on-server.sh` does the following when the mat
 5. When chain bootstrap is on: `cpm vault-init`, `cpm protocol-init`, and `cpm committee init --m 1`. The script continues if one of those commands returns non-zero (`|| true`).
 6. When restarting: stop market-api, gateway, and web from their pid files, then start the three processes. The stop path sends `kill`, waits one second, then `kill -9`. It does not drain connections.
 
-This phase did not perform these steps.
+The 2026-12-06 run recorded in §1.3 rebuilt market without `genesis-open`, restarted the three processes, and left program deploy and chain bootstrap off. `scripts/deploy-staging.sh` was not run. `init_protocol` was a separate `cpm protocol-init` on the loaded `target/deploy/market.so`.
 
 # 7. Database Migration Procedures
 
@@ -139,13 +150,13 @@ A timeout prints the last 80 lines of that process log and exits 1. Success prin
 
 OPS-ARCH-CPM-001 §3 states what those health bodies contain and what a pass does not mean. The script's `curl -fsS` checks HTTP success. It does not read `keeper_ok`. Keeper health is `GET /v1/ops/status` on the Market API. A missing heartbeat leaves `keeper_ok` false and still returns HTTP success. The restart script does not request that route.
 
-This phase has no captured `STAGING_OK` and no captured `/ops` body.
+The §1.3 invocation printed `STAGING_OK` and exited 0. After that line, `http://127.0.0.1:3000/ops` returned HTTP 200. `http://127.0.0.1:8080/v1/health` returned `ok: true`, `pg: true`. `http://127.0.0.1:8080/v1/ops/status` at slot 1120 returned `pg: true`, `boards: 2`, `c_r_total: 200`, `c_p_pool: 20`, `cover_pool: 0`, `keeper_ok: false`, `read_only: true`, `withdraw_disabled: true`, and `create_platform` `Co47jLRRZ37hJMQCum6exLJwqPyNa9xS6ay4UZ9KvLMH`. One board is `GT5mMufjvxy2yGxVLvD1Aw25pzGEsE7VZko58DarE8T4`. `read_only` and `withdraw_disabled` are constants in the status handler. `keeper_ok` is false because the script does not start the keeper.
 
 # 9. Monitoring and Alerting
 
 Alerting is the operator reading `/ops` and the three log files. OPS-ARCH-CPM-001 §6. No alert destination, on-call product, threshold product, or trace id is selected. Logs are appended at `$ROOT/var/log/{market-api,gateway,web}.log`. The script does not rotate them and does not create `keeper.log`.
 
-This model was not shown on a running target in this phase. DEF-G7-006.
+This model was shown on the running target in §1.3. `/ops` returned HTTP 200, and `/v1/ops/status` returned the body in §8. The three process logs exist at `var/log/market-api.log`, `var/log/gateway.log`, and `var/log/web.log`.
 
 # 10. Scaling Procedures
 

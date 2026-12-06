@@ -8,6 +8,37 @@ pub mod machine;
 
 use machine::{apply, Case, Effect, Event, Phase};
 
+pub(crate) fn require_platform_admin(signer: &Pubkey, platform: &Pubkey) -> Result<()> {
+    require!(*signer == *platform, ResError::NotAdmin);
+    Ok(())
+}
+
+/// Vote timeout with no quorum stays Open. The report deadline becomes now.
+/// The phase is not Failed.
+pub(crate) fn store_await_admin(phase: &mut u8, deadline: &mut i64, now: i64) {
+    *phase = Phase::Open as u8;
+    *deadline = now;
+}
+
+fn apply_await_admin(rec: &mut Resolution, now: i64) {
+    store_await_admin(&mut rec.phase, &mut rec.report_deadline, now);
+}
+
+pub(crate) fn admit_ballot(already_cast: bool) -> Result<()> {
+    require!(!already_cast, ResError::AlreadyVoted);
+    Ok(())
+}
+
+pub(crate) fn mark_platform_submit(rec: &mut Resolution) {
+    rec.slash_due = true;
+    rec.refunds_due = false;
+}
+
+pub(crate) fn mark_platform_void(rec: &mut Resolution) {
+    rec.slash_due = false;
+    rec.refunds_due = true;
+}
+
 declare_id!("Rso1111111111111111111111111111111111111111");
 
 pub const RES_SEED: &[u8] = b"res";
@@ -189,7 +220,7 @@ pub mod resolution {
             ResError::NotReporter
         );
         let ballot = &mut ctx.accounts.ballot;
-        require!(!ballot.cast, ResError::AlreadyVoted);
+        admit_ballot(ballot.cast)?;
         ballot.record = rec.key();
         ballot.voter = ctx.accounts.voter.key();
         ballot.for_challenge = for_challenge;
@@ -278,9 +309,8 @@ pub mod resolution {
                 }
                 Effect::AwaitAdmin => {
                     // Close the report window in place. AdminSubmit slashes; AdminVoid refunds.
-                    rec.phase = Phase::Open as u8;
+                    apply_await_admin(rec, now);
                     rec.extensions = rec.extensions.saturating_add(1).max(1);
-                    rec.report_deadline = now;
                     rec.votes_proposal = 0;
                     rec.votes_challenge = 0;
                     rec.void_votes = 0;
@@ -329,7 +359,7 @@ pub mod resolution {
             // Machine must still allow Void (Open, window, early_ok).
             apply(&snapshot(rec, now), Event::Void).map_err(|_| error!(ResError::BadPhase))?;
             let ballot = &mut ctx.accounts.ballot;
-            require!(!ballot.cast, ResError::AlreadyVoted);
+            admit_ballot(ballot.cast)?;
             ballot.record = rec.key();
             ballot.voter = ctx.accounts.reporter.key();
             ballot.for_challenge = false;
@@ -359,10 +389,7 @@ pub mod resolution {
         outcome: Outcome,
         evidence_hash: [u8; 32],
     ) -> Result<()> {
-        require!(
-            ctx.accounts.reporter.key() == ctx.accounts.market.platform,
-            ResError::NotAdmin
-        );
+        require_platform_admin(&ctx.accounts.reporter.key(), &ctx.accounts.market.platform)?;
         require!(
             ctx.accounts.market.key() == ctx.accounts.record.market,
             ResError::CommitteeMismatch
@@ -393,8 +420,7 @@ pub mod resolution {
             rec.proposed = outcome;
             rec.final_outcome = outcome;
             rec.evidence_hash = evidence_hash;
-            rec.slash_due = true;
-            rec.refunds_due = false;
+            mark_platform_submit(rec);
         }
         ctx.accounts.record.exit(&crate::ID)?;
         sync_market_status(
@@ -406,10 +432,7 @@ pub mod resolution {
     }
 
     pub fn admin_void_resolution(ctx: Context<Finalize>) -> Result<()> {
-        require!(
-            ctx.accounts.reporter.key() == ctx.accounts.market.platform,
-            ResError::NotAdmin
-        );
+        require_platform_admin(&ctx.accounts.reporter.key(), &ctx.accounts.market.platform)?;
         require!(
             ctx.accounts.market.key() == ctx.accounts.record.market,
             ResError::CommitteeMismatch
@@ -420,8 +443,7 @@ pub mod resolution {
             apply(&snapshot(rec, now), Event::AdminVoid)
                 .map_err(|_| error!(ResError::AwaitingAdmin))?;
             rec.phase = Phase::Voided as u8;
-            rec.slash_due = false;
-            rec.refunds_due = true;
+            mark_platform_void(rec);
         }
         ctx.accounts.record.exit(&crate::ID)?;
         sync_market_status(
@@ -966,3 +988,8 @@ mod tests {
         assert_eq!(data.len(), data2.len());
     }
 }
+
+#[cfg(test)]
+mod g7_exec;
+#[cfg(test)]
+mod g7_pac;

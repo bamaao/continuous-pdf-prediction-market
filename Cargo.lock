@@ -5180,6 +5180,7 @@ dependencies = [
  "market",
  "math",
  "resolution",
+ "risk",
  "session-keys",
  "solana-program-test",
  "solana-sdk",

@@ -560,5 +560,83 @@ mod tests {
         assert_eq!(v["status"], "confirmed");
         assert_eq!(v["sig"], "SigG7");
         assert!(v.get("commit_ts").is_none());
+        assert!(v.get("trades_root").is_none());
+    }
+
+    #[tokio::test]
+    async fn g7_tc_acc_nfr_001_and_sec_007_unsigned_or_secret_stores_no_receipt() {
+        let dir = tmp_dir();
+        let app = router("http://127.0.0.1:1".into(), dir.clone());
+        let mut tx = {
+            use solana_sdk::signer::Signer;
+            let kp = solana_sdk::signature::Keypair::new();
+            let ix = solana_sdk::system_instruction::transfer(&kp.pubkey(), &kp.pubkey(), 0);
+            Transaction::new_with_payer(&[ix], Some(&kp.pubkey()))
+        };
+        tx.signatures.clear();
+        let raw = base64::engine::general_purpose::STANDARD.encode(bincode::serialize(&tx).unwrap());
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/submit")
+                    .header("content-type", "application/json")
+                    .header("cookie", "cpm_jwt=query-token")
+                    .body(Body::from(
+                        serde_json::to_vec(&serde_json::json!({
+                            "tx_b64": raw,
+                            "owner": "o",
+                            "market": "m",
+                            "nonce": 4
+                        }))
+                        .unwrap(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+        let (secret_status, _) = post_submit(
+            app,
+            serde_json::json!({
+                "tx_b64": signed_tx_b64(),
+                "owner": "o",
+                "market": "m",
+                "nonce": 5,
+                "secret": "not-a-key"
+            }),
+        )
+        .await;
+        assert_eq!(secret_status, StatusCode::BAD_REQUEST);
+        let store = FileStore::open(&dir).unwrap();
+        assert!(store.get("o:m:4").is_none());
+        assert!(store.get("o:m:5").is_none());
+        let files = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(files, 0, "no receipt file");
+    }
+
+    #[tokio::test]
+    async fn g7_tc_trd_if_003_submit_stores_the_bytes_and_does_not_reprice() {
+        let dir = tmp_dir();
+        let app = router("http://127.0.0.1:1".into(), dir.clone());
+        let tx_b64 = signed_tx_b64();
+        let (status, v) = post_submit(
+            app,
+            serde_json::json!({
+                "tx_b64": tx_b64,
+                "owner": "OwnG7",
+                "market": "MktG7",
+                "nonce": 3
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(v.get("price").is_none());
+        assert!(v.get("cost").is_none());
+        let store = FileStore::open(&dir).unwrap();
+        let row = store.get("OwnG7:MktG7:3").unwrap();
+        assert_eq!(row.tx_b64, tx_b64);
+        assert_eq!(row.receipt.status, "pending");
     }
 }

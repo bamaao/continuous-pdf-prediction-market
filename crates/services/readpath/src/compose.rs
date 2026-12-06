@@ -254,6 +254,9 @@ fn create_common(
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
     let close_ts = body.close_ts.unwrap_or(now + 86_400);
+    if close_ts <= now {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     let risk_lock_ts = body.risk_lock_ts.unwrap_or(close_ts);
     let report_open_ts = body.report_open_ts.ok_or(StatusCode::BAD_REQUEST)?;
     if report_open_ts < close_ts {
@@ -1076,6 +1079,23 @@ pub fn build_ixs(body: &ComposeBody) -> Result<Vec<Instruction>, StatusCode> {
             client::open_tap(owner, market),
             build(body)?,
         ]);
+    }
+    if matches!(
+        body.op.as_str(),
+        "create_skellam"
+            | "create_gaussian"
+            | "create_lognormal"
+            | "create_dirichlet"
+            | "create_bernoulli"
+    ) {
+        let ix = build(body)?;
+        let market = ix
+            .accounts
+            .get(1)
+            .map(|m| m.pubkey)
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        let owner = pk(&body.owner)?;
+        return Ok(vec![ix, client::risk_open_book(owner, market)]);
     }
     Ok(vec![build(body)?])
 }

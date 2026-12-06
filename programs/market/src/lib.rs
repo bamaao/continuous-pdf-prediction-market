@@ -55,8 +55,10 @@ pub const MAGIC_PROGRAM_ID: Pubkey = pubkey!("Magic11111111111111111111111111111
 pub const MAGIC_CONTEXT_ID: Pubkey = pubkey!("MagicContext1111111111111111111111111111111");
 
 /// Genesis authority for `init_protocol` when built without `genesis-open`.
-/// Replace with the official deployer / multisig before mainnet (disable `genesis-open`).
-pub const GENESIS_AUTHORITY: Pubkey = pubkey!("Gen1111111111111111111111111111111111111111");
+/// Staging deployer (`deploy/runtime.env` `SOLANA_KEYPAIR` / `PLATFORM_PUBKEY`).
+/// Replace with the production multisig before mainnet. The placeholder
+/// `Gen1111111111111111111111111111111111111111` is rejected below.
+pub const GENESIS_AUTHORITY: Pubkey = pubkey!("Co47jLRRZ37hJMQCum6exLJwqPyNa9xS6ay4UZ9KvLMH");
 
 /// ER validator is the local MagicBlock identity. Callers cannot substitute another key.
 fn pinned_er_validator(remaining: &[AccountInfo]) -> Result<Option<Pubkey>> {
@@ -570,9 +572,7 @@ pub mod market {
                 unused,
             )?;
         }
-        s.status = SESSION_REVOKED;
-        s.authority = Pubkey::default();
-        s.remaining_usdc = 0;
+        apply_revoke(s);
         Ok(())
     }
 
@@ -1257,11 +1257,14 @@ pub mod market {
 
     /// Writes a journal checkpoint. On ER, also commits PDAs to L1. Does not move Vault USDC.
     pub fn commit_book(ctx: Context<CommitBook>, trades_root: [u8; 32]) -> Result<()> {
-        require_keeper(&ctx.accounts.authority.key(), &ctx.accounts.protocol.keeper)?;
+        admit_checkpoint(
+            &ctx.accounts.authority.key(),
+            &ctx.accounts.protocol.keeper,
+            ctx.accounts.market.delegated,
+        )?;
         let market = &mut ctx.accounts.market;
-        require!(market.delegated, MarketError::NotDelegated);
-        market.trades_root = trades_root;
-        market.commit_ts = Clock::get()?.unix_timestamp;
+        let now = Clock::get()?.unix_timestamp;
+        store_checkpoint(market, trades_root, now);
         market.exit(&crate::ID)?;
         // One MagicContext intent per tx. Grid is `undelegate_shard` after
         // this market commit has landed on L1.
@@ -1806,41 +1809,60 @@ fn open_board(
     require!(common.n as usize == p0.len(), MarketError::BadGrid);
     require!((2..=MAX_N).contains(&common.n), MarketError::BadGrid);
     require!(common.beta > 0, MarketError::BadBeta);
-    require!(now < common.close_ts, MarketError::BadClock);
-    require!(
-        common.risk_lock_ts <= common.close_ts,
-        MarketError::BadClock
-    );
+    admit_open_clock(now, common.close_ts, common.risk_lock_ts)?;
     lock_clocks(common)?;
     lock_horizon(now, common)?;
     lock_layers(common)?;
     let protocol = &ctx.accounts.protocol;
     lock_protocol(protocol)?;
-    let fee_bps = protocol.fee_bps;
-    let fee_timing = protocol.fee_timing;
-    let report_window_secs = protocol.report_window_secs;
-    let challenge_secs = protocol.challenge_secs;
-    let committee_bond = protocol.committee_bond;
-    let alpha_r_bps = protocol.alpha_r_bps;
-    let platform = protocol.platform;
-
     let market = &mut ctx.accounts.market;
+    assign_opened_market(
+        market,
+        family,
+        common,
+        extra,
+        ctx.accounts.creator.key(),
+        ctx.bumps.market,
+        ctx.bumps.grid,
+        protocol,
+    );
+    let market_key = market.key();
+    assign_opened_grid(
+        &mut ctx.accounts.grid,
+        market_key,
+        common.n,
+        ctx.bumps.grid,
+        &p0,
+    );
+    Ok(())
+}
+
+fn assign_opened_market(
+    market: &mut Market,
+    family: Family,
+    common: &CreateCommon,
+    extra: FamilyExtra,
+    creator: Pubkey,
+    market_bump: u8,
+    grid_bump: u8,
+    protocol: &Protocol,
+) {
     market.family = family as u8;
     market.status = Status::Trading as u8;
-    market.bump = ctx.bumps.market;
-    market.grid_bump = ctx.bumps.grid;
+    market.bump = market_bump;
+    market.grid_bump = grid_bump;
     market.n = common.n;
-    market.fee_bps = fee_bps;
-    market.fee_timing = fee_timing;
-    market.creator = ctx.accounts.creator.key();
+    market.fee_bps = protocol.fee_bps;
+    market.fee_timing = protocol.fee_timing;
+    market.creator = creator;
     market.committee = Pubkey::find_program_address(&[COMMITTEE_SEED], &crate::ID).0;
     market.authorized_reporter = common.authorized_reporter;
     market.close_ts = common.close_ts;
     market.risk_lock_ts = common.risk_lock_ts;
     market.report_open_ts = common.report_open_ts;
-    market.committee_bond = committee_bond;
-    market.report_window_secs = report_window_secs;
-    market.challenge_secs = challenge_secs;
+    market.committee_bond = protocol.committee_bond;
+    market.report_window_secs = protocol.report_window_secs;
+    market.challenge_secs = protocol.challenge_secs;
     market.n_layers = 1;
     market.d_unit = common.d_unit;
     market.gamma_bps = 0;
@@ -1849,8 +1871,8 @@ fn open_board(
     market.fees_accrued = 0;
     market.trading_revenue = 0;
     market.cost_basis = 0;
-    market.alpha_r_bps = alpha_r_bps;
-    market.platform = platform;
+    market.alpha_r_bps = protocol.alpha_r_bps;
+    market.platform = protocol.platform;
     market.l_max = 0;
     market.id_hash = common.id_hash;
     market.extra = extra;
@@ -1868,15 +1890,16 @@ fn open_board(
     market.wide_tag = 0;
     market.wide_flags = 0;
     market.wide_owner = Pubkey::default();
+}
 
-    let grid = &mut ctx.accounts.grid;
-    let local = Grid::shard_len(common.n, 0) as usize;
-    grid.market = market.key();
+fn assign_opened_grid(grid: &mut Grid, market_key: Pubkey, n: u16, bump: u8, p0: &[Q64]) {
+    let local = Grid::shard_len(n, 0) as usize;
+    grid.market = market_key;
     grid.n = local as u16;
     grid.start = 0;
-    grid.bump = ctx.bumps.grid;
+    grid.bump = bump;
     let first: Vec<Q64> = p0.iter().copied().take(local).collect();
-    if common.n <= Grid::SHARD_CELLS {
+    if n <= Grid::SHARD_CELLS {
         write_grid_prior(grid, &first);
     } else {
         grid.p0 = first.iter().map(|q| q.raw()).collect();
@@ -1885,7 +1908,6 @@ fn open_board(
         grid.weights = Vec::new();
         grid.z = 0;
     }
-    Ok(())
 }
 
 fn write_grid_prior(grid: &mut Grid, p0: &[Q64]) {
@@ -2574,7 +2596,7 @@ fn fill(
     let extra = extras_end(ctx.remaining_accounts, market_key, n);
     require_er_fill(&ctx.accounts.market, &ctx.remaining_accounts[extra..])?;
     let now = Clock::get()?.unix_timestamp;
-    require!(now < ctx.accounts.market.close_ts, MarketError::Closed);
+    require_before_close(now, ctx.accounts.market.close_ts)?;
     let owner_key = ctx.accounts.owner.key();
     let trader_key = ctx.accounts.trader.key();
     let ix = if is_buy { IX_BUY_SET } else { IX_SELL_SET };
@@ -2767,7 +2789,7 @@ fn wide_gate(
     let extra = extras_end(ctx.remaining_accounts, market_key, n);
     require_er_fill(&ctx.accounts.market, &ctx.remaining_accounts[extra..])?;
     let now = Clock::get()?.unix_timestamp;
-    require!(now < ctx.accounts.market.close_ts, MarketError::Closed);
+    require_before_close(now, ctx.accounts.market.close_ts)?;
     let ix = if is_buy { IX_BUY_SET } else { IX_SELL_SET };
     check_trader(
         &ctx.accounts.trader.key(),
@@ -3221,7 +3243,7 @@ fn fill_skellam(
     let extra = extras_end(ctx.remaining_accounts, market_key, n);
     require_er_fill(&ctx.accounts.market, &ctx.remaining_accounts[extra..])?;
     let now = Clock::get()?.unix_timestamp;
-    require!(now < ctx.accounts.market.close_ts, MarketError::Closed);
+    require_before_close(now, ctx.accounts.market.close_ts)?;
     let owner_key = ctx.accounts.owner.key();
     let trader_key = ctx.accounts.trader.key();
     let ix = if is_buy {
@@ -3753,6 +3775,40 @@ fn require_keeper(authority: &Pubkey, keeper: &Pubkey) -> Result<()> {
     require!(*keeper != Pubkey::default(), MarketError::NotResolver);
     require!(*authority == *keeper, MarketError::NotResolver);
     Ok(())
+}
+
+/// Keeper on a delegated book only. A session key, the creator, and a committee
+/// member are rejected here. The instruction writes `trades_root` only after this returns.
+pub(crate) fn admit_checkpoint(authority: &Pubkey, keeper: &Pubkey, delegated: bool) -> Result<()> {
+    require_keeper(authority, keeper)?;
+    require!(delegated, MarketError::NotDelegated);
+    Ok(())
+}
+
+pub(crate) fn require_before_close(now: i64, close_ts: i64) -> Result<()> {
+    require!(now < close_ts, MarketError::Closed);
+    Ok(())
+}
+
+pub(crate) fn admit_open_clock(now: i64, close_ts: i64, risk_lock_ts: i64) -> Result<()> {
+    require!(now < close_ts, MarketError::BadClock);
+    require!(risk_lock_ts <= close_ts, MarketError::BadClock);
+    Ok(())
+}
+
+pub(crate) fn apply_revoke(session: &mut ProtocolSession) {
+    session.status = SESSION_REVOKED;
+    session.authority = Pubkey::default();
+    session.remaining_usdc = 0;
+}
+
+pub(crate) fn record_checkpoint(slot: &mut [u8; 32], commit_ts: &mut i64, root: [u8; 32], now: i64) {
+    *slot = root;
+    *commit_ts = now;
+}
+
+fn store_checkpoint(market: &mut Market, root: [u8; 32], now: i64) {
+    record_checkpoint(&mut market.trades_root, &mut market.commit_ts, root, now);
 }
 
 fn require_book_keys(
@@ -5140,3 +5196,8 @@ mod tests {
         assert!(require_whole_share(Q64::ONE.raw() - 1).is_err());
     }
 }
+
+#[cfg(test)]
+mod g7_exec;
+#[cfg(test)]
+mod g7_pac;

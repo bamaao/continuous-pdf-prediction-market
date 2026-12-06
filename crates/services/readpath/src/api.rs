@@ -1260,8 +1260,10 @@ async fn quote_one(
     State(st): State<AppState>,
     Path(market): Path<String>,
     Query(q): Query<QuoteQ>,
+    headers: HeaderMap,
 ) -> Result<Json<QuoteJson>, StatusCode> {
     require_index_fresh(&st)?;
+    forbid_blocked_region(&st, &market, &headers)?;
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
     let in_set = if let Some(kind) = q.kind {
         let k_max = if row.extra_u2 == 0 {
@@ -1309,6 +1311,7 @@ pub struct BookJson {
     pub c_m: u64,
     pub c_r: u64,
     pub fee_bps: u16,
+    pub coverage_bps: u64,
 }
 
 async fn book_one(
@@ -1332,6 +1335,7 @@ async fn book_one(
         c_m: row.c_m,
         c_r: row.c_r,
         fee_bps: row.fee_bps,
+        coverage_bps: q_bps(row.book().coverage()),
     }))
 }
 
@@ -1339,8 +1343,10 @@ async fn preview_one(
     State(st): State<AppState>,
     Path(market): Path<String>,
     Query(q): Query<QuoteQ>,
+    headers: HeaderMap,
 ) -> Result<Json<math_wasm::Preview>, StatusCode> {
     require_index_fresh(&st)?;
+    forbid_blocked_region(&st, &market, &headers)?;
     let row = st.store.get(&market).ok_or(StatusCode::NOT_FOUND)?;
     let snap = math_wasm::BookSnap {
         beta_raw: row.beta.to_string(),
@@ -2033,10 +2039,12 @@ async fn list_comments(
     State(st): State<AppState>,
     Path(market): Path<String>,
     Query(q): Query<CommentPageQ>,
+    headers: HeaderMap,
 ) -> Result<impl IntoResponse, StatusCode> {
     if st.store.get(&market).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
+    forbid_blocked_region(&st, &market, &headers)?;
     let (total, items) = st.store.comments_of(&market, q.page, q.limit);
     let (page, limit, pages, _) = page_window(total, q.page, q.limit);
     Ok(Json(serde_json::json!({
@@ -2052,11 +2060,13 @@ async fn list_comments(
 async fn put_comment(
     State(st): State<AppState>,
     Path(market): Path<String>,
+    headers: HeaderMap,
     Json(body): Json<CommentBody>,
 ) -> Result<impl IntoResponse, StatusCode> {
     if st.store.get(&market).is_none() {
         return Err(StatusCode::NOT_FOUND);
     }
+    forbid_blocked_region(&st, &market, &headers)?;
     let comment =
         Comment::new(&market, body.author, body.body).map_err(|_| StatusCode::BAD_REQUEST)?;
     let saved = st
@@ -2094,6 +2104,17 @@ fn request_country(headers: &HeaderMap) -> Option<String> {
         return Some("__UNKNOWN__".into());
     }
     None
+}
+
+fn forbid_blocked_region(st: &AppState, market: &str, headers: &HeaderMap) -> Result<(), StatusCode> {
+    if listing_geo_hidden(
+        st.store.listing_of(market).as_ref(),
+        request_country(headers).as_deref(),
+    ) {
+        Err(StatusCode::FORBIDDEN)
+    } else {
+        Ok(())
+    }
 }
 
 fn listing_geo_hidden(listing: Option<&ListingMeta>, country: Option<&str>) -> bool {
@@ -2881,6 +2902,23 @@ async fn ops_status(State(st): State<AppState>) -> impl IntoResponse {
         .count();
     let c_r: u64 = rows.iter().map(|m| m.c_r).sum();
     let hb = keeper_heartbeat();
+    let taps: Vec<_> = rows
+        .iter()
+        .map(|m| {
+            let name = st
+                .store
+                .listing_of(&m.market)
+                .map(|l| l.title)
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| m.market.clone());
+            serde_json::json!({
+                "market": m.market,
+                "name": name,
+                "cap": m.c_p_board,
+                "allocated": m.c_p_alloc,
+            })
+        })
+        .collect();
     Json(serde_json::json!({
         "slot": st.store.slot(),
         "boards": n,
@@ -2899,6 +2937,12 @@ async fn ops_status(State(st): State<AppState>) -> impl IntoResponse {
         "read_only": true,
         "withdraw_disabled": true,
         "create_platform": std::env::var("PLATFORM_PUBKEY").unwrap_or_default(),
+        "cover_open": true,
+        "cover_window_start": 0,
+        "cover_window_end": 0,
+        "cover_epoch_secs": 0,
+        "cover_window_secs": 0,
+        "taps": taps,
     }))
 }
 
@@ -3345,6 +3389,7 @@ async fn committee_one(State(st): State<AppState>) -> Result<impl IntoResponse, 
 
 async fn compose_tracked(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Json(mut body): Json<ComposeBody>,
 ) -> Result<impl IntoResponse, StatusCode> {
     if crate::compose::is_sell_op(&body.op) {
@@ -3352,6 +3397,11 @@ async fn compose_tracked(
     }
     require_approved_create(&st, &body)?;
     require_trading_open(&st, &body)?;
+    if is_prediction_fill_op(&body.op) || is_auction_write_op(&body.op) {
+        if let Some(market) = body.market.as_deref() {
+            forbid_blocked_region(&st, market, &headers)?;
+        }
+    }
     if is_prediction_fill_op(&body.op) {
         if let Some(market) = body.market.as_deref() {
             if st.store.get(market).map(|r| r.delegated).unwrap_or(false) {

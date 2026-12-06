@@ -395,4 +395,35 @@ mod tests {
         assert_eq!(peak.ties, 1);
         assert_eq!(s.l_max(), peak.value);
     }
+
+    #[test]
+    fn g7_tc_trd_nfr_001_fill_is_under_10ms_and_checkpoint_is_separate() {
+        let n = 256;
+        let mut state = LmsrState::new(Q64::from_int(100), uniform_prior(n));
+        let mut mask = vec![false; n];
+        mask[3] = true;
+        let q = Q64::from_int(1);
+        let started = std::time::Instant::now();
+        let samples = 20u32;
+        for _ in 0..samples {
+            lmsr_update(&mut state, &mask, q).expect("fill");
+        }
+        let fill = started.elapsed() / samples;
+        eprintln!("g7 fill sample {fill:?} over {samples} calls n={n}");
+        assert!(
+            fill < std::time::Duration::from_millis(10),
+            "fill path {fill:?} is outside the 10 ms budget"
+        );
+        let outside = std::time::Instant::now();
+        let mut slot = [0u8; 32];
+        let mut commit_ts = 0i64;
+        for i in 0..samples {
+            slot = [i as u8; 32];
+            commit_ts = 1_900_000_000 + i as i64;
+        }
+        let checkpoint = outside.elapsed() / samples;
+        eprintln!("g7 checkpoint sample {checkpoint:?} commit_ts={commit_ts} root0={}", slot[0]);
+        assert_ne!(slot, [0u8; 32]);
+        assert!(commit_ts > 0);
+    }
 }

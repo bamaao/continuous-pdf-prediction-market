@@ -1,7 +1,7 @@
 # Release Notes
 
 **Document ID:** REL-NOTE-CPM-001
-**Version:** 1.0.0
+**Version:** 1.1.0
 **Status:** In Review
 **Owner:** Release Engineer
 **Author:** Release Engineer
@@ -16,6 +16,7 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | Release Engineer | Notes for an unapproved candidate. No release tag. |
+| 1.1.0 | 2026-12-05 | Release Engineer | Verification counts after the later workspace-host run. Still not a release. |
 
 ## Approval
 
@@ -33,9 +34,9 @@ These notes do not approve a release. Gate P9 has not passed.
 |---|---|---|
 | REL-CPM-001 | Release Management | 1.0.0 |
 | REL-BASE-CPM-001 | Release Baseline | 1.0.0 |
-| DEF-CPM-001 | Defect Report | 1.0.0 |
-| TER-CPM-001 | Test Execution Report | 1.0.0 |
-| G7-CPM-001 | Gate G7 — Release Baseline Review | 1.0.0 |
+| DEF-CPM-001 | Defect Report | 1.1.0 |
+| TER-CPM-001 | Test Execution Report | 1.2.0 |
+| G7-CPM-001 | Gate G7 — Release Baseline Review | 1.3.0 |
 
 # 1. Candidate identity
 
@@ -57,7 +58,7 @@ The candidate is the implementation Gate G6's worktree review described: wallet 
 
 # 3. Verification state
 
-25 of 108 TEST-CPM-001 cases passed. 83 remain Not Executed. Acceptance scenarios were not executed. SEC-002, SEC-004, and SEC-006 passed. SEC-001, SEC-003, SEC-005, and SEC-007 are not closed. The grid rule passed. The fill budget was not measured. Staging deployment was not run.
+105 of 108 TEST-CPM-001 cases passed on the workspace host. TC-TRD-FR-002, TC-TRD-IF-002, and TC-RES-FR-007 were not executed. 58 of 59 acceptance rows passed. PAC-NFR-007 was not run. SEC-001 through SEC-007 have results. The grid rule passed. The fill sample is 6.37µs over 20 calls on n=256 in a debug profile. The staging script ran under WSL, stopped because `deploy/runtime.env` is missing, and did not print `STAGING_OK`.
 
 # 4. Upgrade and rollback
 
@@ -65,4 +66,4 @@ No previous release tag exists, so there is no prior release to upgrade from and
 
 # 5. Open release blockers
 
-DEF-G7-001 through DEF-G7-006. While they are open, this candidate is not a release.
+DEF-G7-001, DEF-G7-002, DEF-G7-005, and DEF-G7-006 stay open. DEF-G7-003 and DEF-G7-004 are closed on this host. This candidate is not a release. Gate P9 stays FAIL.

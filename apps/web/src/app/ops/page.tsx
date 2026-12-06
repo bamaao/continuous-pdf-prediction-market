@@ -20,7 +20,7 @@ export default async function OpsPage() {
     read_only: true,
     withdraw_disabled: true,
   };
-  let pool = { c_p_pool: 0, boards: [] as { market: string; title?: string; category?: string; c_m: number; c_r: number; c_p_board?: number; c_p_alloc?: number }[] };
+  let pool: Awaited<ReturnType<typeof fetchPool>> = { c_p_pool: 0, cover_pool: 0, boards: [] };
   let tape: Awaited<ReturnType<typeof listMarketsPage>>["items"] = [];
   try {
     const [opsRow, poolRow, peaks] = await Promise.all([

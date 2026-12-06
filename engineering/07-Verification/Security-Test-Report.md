@@ -1,7 +1,7 @@
 # Security Test Report
 
 **Document ID:** SEC-RPT-CPM-001
-**Version:** 1.0.0
+**Version:** 1.1.0
 **Status:** In Review
 **Owner:** Security Tester
 **Author:** Security Tester
@@ -16,6 +16,7 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0.0 | 2026-12-05 | Security Tester | Security controls from SEC-CPM-001 were not executed. |
+| 1.1.0 | 2026-12-05 | Security Tester | Records the workspace-host results for SEC-001, SEC-003, SEC-005, and SEC-007. |
 
 ## Approval
 
@@ -48,15 +49,15 @@ Out of scope for this specification: a penetration test beyond those cases. TEST
 
 | Control | Requirement | Method named on the control | Result |
 |---|---|---|---|
-| SEC-001 | ACC-SRS-NFR-001 | TC-ACC-NFR-001. Present the cookie to a program instruction and to `/v1/submit` without a transaction signature | Not Executed |
+| SEC-001 | ACC-SRS-NFR-001 | TC-ACC-NFR-001. Present the cookie to a program instruction and to `/v1/submit` without a transaction signature | Passed for `/v1/submit`. `g7_tc_acc_nfr_001_and_sec_007_unsigned_or_secret_stores_no_receipt` sent `cpm_jwt` with an empty signature list, got HTTP 400, and found no receipt file. Programs do not read that cookie, so the cookie was not a transaction signer |
 | SEC-002 | ACC-SRS-FR-002 | TC-ACC-FR-002 with `CPM_ENV` production and the development secret. No cookie | Passed. `g7-siws.ts` observed HTTP 500 |
-| SEC-003 | CUS-SRS-FR-001, CUS-SRS-FR-010, CUS-SRS-FR-013 | TC-CUS-FR-001, TC-CUS-FR-010, TC-CUS-FR-013 | Not Executed |
+| SEC-003 | CUS-SRS-FR-001, CUS-SRS-FR-010, CUS-SRS-FR-013 | TC-CUS-FR-001, TC-CUS-FR-010, TC-CUS-FR-013 | Passed. Owner match debits available balance. A stranger is `NotOwner`. Circle USDC is accepted and another mint is rejected. `POST /v1/ops/withdraw` is not HTTP 200 |
 | SEC-004 | CAT-SRS-NFR-001 | TC-CAT-NFR-001 | Passed. Staging review returned HTTP 403 |
-| SEC-005 | TRD-SRS-FR-001, TRD-SRS-FR-015 | TC-TRD-FR-001, TC-TRD-FR-015 | Not Executed |
+| SEC-005 | TRD-SRS-FR-001, TRD-SRS-FR-015 | TC-TRD-FR-001, TC-TRD-FR-015 | Passed. A live session can buy and cannot use a non-trade bit. `admit_checkpoint` rejects a non-keeper and a book that is not delegated. Withdraw still requires the vault owner |
 | SEC-006 | READ-SRS-FR-003 | TC-READ-FR-003 | Passed. `/v1/ops/status` returned no withdraw action |
-| SEC-007 | TRD-SRS-FR-010 | TC-TRD-FR-010 with a body that contains a secret field | HTTP 400 was observed by `http_rejects_secrets_and_rate_limit`. The test did not assert that no receipt was stored, so the control is not closed |
+| SEC-007 | TRD-SRS-FR-010 | TC-TRD-FR-010 with a body that contains a secret field | Passed. The same gateway test got HTTP 400 for a secret field and for an unsigned submit. Both receipt keys were absent and the receipt directory stayed empty |
 
-SEC-002, SEC-004, and SEC-006 produced Passed observations. SEC-007 produced HTTP 400 and did not close the receipt clause. SEC-001, SEC-003, and SEC-005 were not executed. DEF-G7-003 stays open.
+SEC-001 through SEC-007 now have a workspace-host observation. SEC-001 did not deliver the cookie to a program instruction, because the programs do not read `cpm_jwt`. The submit half rejected it and stored nothing. DEF-G7-003 is closed for that host. QA Lead acceptance is still absent.
 
 # 4. Evidence not used as a security-test pass
 
@@ -64,8 +65,8 @@ G6 worktree §13.3 reads `jwtCannotSpend`, the production refusal of `dev-siws-n
 
 # 5. Residual risks
 
-SEC-CPM-001 §16 leaves R-ARCH-001 and R-ARCH-002 in place. This phase does not close them and does not add a new residual from a test, because no test ran.
+SEC-CPM-001 §16 leaves R-ARCH-001 and R-ARCH-002 in place. This phase does not close them. The workspace-host controls did not add a new residual.
 
 # 6. Exit
 
-Methodology §9.4 item 3 is not demonstrated. Three controls passed. Four controls are not closed.
+Methodology §9.4 item 3 has workspace-host results for all seven controls. This report does not accept them as the QA Lead.
