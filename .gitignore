@@ -22,5 +22,6 @@ test-ledger/
 receipts/
 journal-replica/
 journal-object/
+var/
 __pycache__/
 *.pyc
