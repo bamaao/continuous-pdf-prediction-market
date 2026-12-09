@@ -1,0 +1,825 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<archimate:model xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:archimate="http://www.archimatetool.com/archimate" name="Continuous PDF Prediction Market — Business Layer" id="id-cpm-business-layer" version="5.0.0">
+  <folder name="Strategy" id="id-folder-strategy" type="strategy"/>
+  <folder name="Business" id="id-folder-business" type="business">
+    <element xsi:type="archimate:BusinessFunction" name="Continuous PDF Prediction Market" id="fn-root">
+      <property key="Note" value="The product. Composes seven core business functions."/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Trader" id="role-trader">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Applicant" id="role-applicant">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Reviewer" id="role-reviewer">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Risk LP" id="role-lp">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Committee member" id="role-committee">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Platform operator" id="role-platform">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Operator (read-only)" id="role-operator">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Keeper" id="role-keeper">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessRole" name="Visitor" id="role-visitor">
+      <property key="Source" value="PRD §2.1"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Application" id="bo-application">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Prediction market" id="bo-market">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Distribution family" id="bo-family">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Density" id="bo-density">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Outcome set" id="bo-set">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Share" id="bo-share">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Trading revenue" id="bo-revenue">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Fee ledger" id="bo-fee">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Risk quote" id="bo-quote">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Realized outcome" id="bo-outcome">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Committee bond" id="bo-bond">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Recovery rate" id="bo-rate">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Payable capital" id="bo-payable">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Settlement liability" id="bo-liability">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Cost paid" id="bo-cost">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Surplus" id="bo-surplus">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Cover pool" id="bo-cover">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Adjustment pool" id="bo-adjust">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Platform surplus" id="bo-psurplus">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessObject" name="Comment" id="bo-comment">
+      <property key="Source" value="PRD §4.3"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Application submitted" id="ev-applied">
+      <property key="Source" value="BP-001 step 2"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="No market opened" id="ev-none">
+      <property key="Source" value="UC-001 postcondition"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Market opened" id="ev-live">
+      <property key="Source" value="UC-001 step 5"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="BP-002 Buy prediction risk" id="proc-bp002">
+      <property key="Source" value="BP-002"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="BP-003 Lock payout cover" id="proc-bp003">
+      <property key="Source" value="BP-003"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Buying stopped" id="ev-close">
+      <property key="Source" value="BP-002 step 4"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="BP-004 Submit the result" id="proc-bp004">
+      <property key="Source" value="BP-004"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Market voided" id="ev-void">
+      <property key="Source" value="UC-005"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Outcome final" id="ev-final">
+      <property key="Source" value="UC-004 postcondition"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Write the recovery rate" id="proc-rate">
+      <property key="Source" value="UC-005 step 2"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Winner claim" id="proc-claim">
+      <property key="Source" value="UC-005 step 4"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Refund cost paid" id="proc-refund">
+      <property key="Source" value="UC-005 alternative 1a"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Allocate surplus" id="proc-bp005">
+      <property key="Source" value="BP-005"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Write the market identity" id="p-identity">
+      <property key="Source" value="BP-001 step 1"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Store the pending application" id="p-save">
+      <property key="Source" value="BP-001 step 2"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Duplicate key conflicts" id="ev-dup">
+      <property key="Source" value="UC-001 exception 2b"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Read the English card" id="p-read">
+      <property key="Source" value="UC-001 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Review does not pass" id="p-reject">
+      <property key="Source" value="UC-001 4b/4c"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Approve and sign creation" id="p-approve">
+      <property key="Source" value="UC-001 step 4"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Close time already passed" id="ev-late">
+      <property key="Source" value="UC-001 4a"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Open both sides together" id="p-open-both">
+      <property key="Source" value="UC-001 step 5"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Trading open" id="ev-open">
+      <property key="Source" value="UC-002 precondition"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Deposit USDC" id="p-dep">
+      <property key="Source" value="UJ-001 step 2"/>
+      <property key="Note" value="Player deposit. Not a step of buying. May happen before a market opens."/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Confirm the buy" id="p-buy">
+      <property key="Source" value="UC-002 step 2"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Insufficient balance" id="ev-funds">
+      <property key="Source" value="UC-002 exception 3b"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Sell refused" id="ev-sell">
+      <property key="Source" value="UC-002 exception 3d"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Book cost and accrue the fee" id="p-ledger">
+      <property key="Source" value="UC-002 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Rewrite the density" id="p-dens">
+      <property key="Source" value="BP-002 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Freeze the density" id="p-freeze">
+      <property key="Source" value="BP-002 step 4"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Risk auction open" id="ev-auc">
+      <property key="Source" value="UC-003 precondition"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Submit a quote" id="p-quote">
+      <property key="Source" value="UC-003 step 1"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Quote refused" id="ev-qrej">
+      <property key="Source" value="UC-003 exception 1a"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Lock collateral" id="p-lock">
+      <property key="Source" value="UC-003 step 2"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Join the one pool" id="p-join">
+      <property key="Source" value="UC-003 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Draw within the lock" id="p-draw">
+      <property key="Source" value="BR-021"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Unlock the unused amount" id="p-unlock">
+      <property key="Source" value="UC-003 4a"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Unlock on void" id="p-void-unlock">
+      <property key="Source" value="UC-003 4b"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Halted before close" id="ev-halt">
+      <property key="Source" value="UC-004 1a"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Committee voids early" id="p-void-early">
+      <property key="Source" value="UC-004 1a"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Report window opens" id="ev-win">
+      <property key="Source" value="BP-004 step 1"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Submit the family value" id="p-sub">
+      <property key="Source" value="UC-004 step 1"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Finalize with no challenge" id="p-noch">
+      <property key="Source" value="UC-004 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Finalize on a threshold vote" id="p-vote">
+      <property key="Source" value="UC-004 3a"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Wait for the platform" id="p-wait">
+      <property key="Source" value="UC-004 3b"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Platform writes the outcome" id="p-write">
+      <property key="Source" value="UC-004 3c"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Platform voids" id="p-void-p">
+      <property key="Source" value="UC-004 3d"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Surplus conditions hold" id="ev-surplus">
+      <property key="Source" value="BP-005 step 1"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Twenty percent to the cover pool" id="p-cover">
+      <property key="Source" value="BR-011"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Remainder to the platform" id="p-plat">
+      <property key="Source" value="UC-006 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Ranked share to Risk LPs" id="p-lp">
+      <property key="Source" value="UC-006 step 3"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Fees accrued" id="ev-fee">
+      <property key="Source" value="BR-010"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Platform claims fees" id="p-fee">
+      <property key="Source" value="UC-006 step 1"/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Explicit platform funding" id="ev-adj">
+      <property key="Source" value="BR-012"/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Increase the adjustment pool" id="p-adj">
+      <property key="Source" value="PRD-FR-023"/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F1 Open a prediction market" id="fn-open">
+      <property key="Note" value="Create and submit, then platform review. Review passes or does not pass. Whether the market is a duplicate is a rule, not a third branch."/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F2 Player funds enter" id="fn-enter">
+      <property key="Note" value="The player deposits USDC. After confirmation, the balance pays for a purchase. Locking collateral is risk capital's function. Funds may enter before one market opens."/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F3 Player buys prediction risk" id="fn-buy">
+      <property key="Note" value="The player pays the current probability of a chosen group of outcomes and receives shares. The picture still adds up to 100%. Buying stops at the close time."/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F4 Risk capital establishes the payout cover" id="fn-cover">
+      <property key="Note" value="Risk capital locks USDC on one market to cover a payout shortfall, up to the locked amount, and not for a second market."/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F5 Committee submits the market result" id="fn-result">
+      <property key="Note" value="The committee writes what occurred. Before buying stops it may void and refund cost paid. After buying stops it cannot void. If it misses the report window, the platform writes the result or voids."/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F6 Settle the market's risk" id="fn-settle">
+      <property key="Note" value="Before anyone collects, one payout fraction is written. Winners are credited that fraction, a shortfall draws locked risk capital, and a void refunds cost paid without writing the fraction. Fees, surplus, and the adjustment pool are not these steps."/>
+    </element>
+    <element xsi:type="archimate:BusinessFunction" name="F7 Player funds leave" id="fn-exit">
+      <property key="Note" value="The player withdraws USDC from the balance to the player's own wallet. Leaving is not tied to one market's settlement."/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Settle at one rate" id="proc-settle">
+      <property key="Note" value="Starts when the outcome is final. Writes one payout fraction, credits the balance, and draws or unlocks locked capital. Does not submit the result."/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Withdraw USDC" id="proc-withdraw">
+      <property key="Note" value="The player takes USDC from the balance back to the wallet. Not tied to one market's settlement."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Payout credited" id="ev-credited">
+      <property key="Note" value="The amount calculated by settlement is in the balance."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Deposit confirmed" id="ev-dep-ok">
+      <property key="Note" value="The deposit is in the balance and may pay for a purchase."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Withdrawal requested" id="ev-wd"/>
+    <element xsi:type="archimate:BusinessEvent" name="USDC returned to the wallet" id="ev-wd-done"/>
+    <element xsi:type="archimate:BusinessEvent" name="Deposit rejected" id="ev-dep-no">
+      <property key="Note" value="The mint is not Circle USDC."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Buy rejected after stop" id="ev-buy-late">
+      <property key="Note" value="A purchase after buying stopped creates no shares."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Region blocked" id="ev-region">
+      <property key="Note" value="A new purchase, quote, or comment is refused. Existing settlement is unchanged."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Risk lock stopped" id="ev-rlock">
+      <property key="Note" value="New quotes stop. This may be earlier than buying stopped. Existing locks stay."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Second market refused" id="ev-second">
+      <property key="Note" value="The same lock does not cover a second market."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Submission rejected" id="ev-badsub">
+      <property key="Note" value="Not the family value, before the report window, or a committee void after buying stopped."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Feed is not the result" id="ev-feed">
+      <property key="Note" value="An outside update does not write the result and does not start settlement."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Claim rejected" id="ev-claim-early">
+      <property key="Note" value="The payout fraction is not written yet."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Rate below 1" id="ev-low">
+      <property key="Note" value="Winners are credited that rate. Surplus does not start. Fees stay claimable."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Fee claim rejected" id="ev-fee-no">
+      <property key="Note" value="The caller is not the platform."/>
+    </element>
+    <element xsi:type="archimate:BusinessEvent" name="Platform signs a cumulative loss" id="ev-cover-due">
+      <property key="Note" value="Cross-market cover. Not this market settlement."/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Pay uncovered cumulative loss" id="p-cover-pay">
+      <property key="Note" value="Pays the uncovered lifetime loss, up to the pool, once. Does not rewrite the cumulative result."/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Create and submit for review" id="proc-submit">
+      <property key="Note" value="Writes the market and submits it. The duplicate rule can stop it before review."/>
+    </element>
+    <element xsi:type="archimate:BusinessProcess" name="Platform review" id="proc-review">
+      <property key="Note" value="Two branches only: pass, or not pass."/>
+    </element>
+  </folder>
+  <folder name="Application" id="id-folder-application" type="application"/>
+  <folder name="Technology &amp; Physical" id="id-folder-technology" type="technology"/>
+  <folder name="Motivation" id="id-folder-motivation" type="motivation"/>
+  <folder name="Implementation &amp; Migration" id="id-folder-implementation" type="implementation_migration"/>
+  <folder name="Other" id="id-folder-other" type="other"/>
+  <folder name="Relations" id="id-folder-relations" type="relations">
+    <element xsi:type="archimate:CompositionRelationship" id="comp-moved-p-identity" source="proc-submit" target="p-identity"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-moved-p-save" source="proc-submit" target="p-save"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-moved-p-read" source="proc-review" target="p-read"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-moved-p-reject" source="proc-review" target="p-reject"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-moved-p-approve" source="proc-review" target="p-approve"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-moved-p-open-both" source="proc-review" target="p-open-both"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp002-p-buy" source="proc-bp002" target="p-buy"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp002-p-ledger" source="proc-bp002" target="p-ledger"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp002-p-dens" source="proc-bp002" target="p-dens"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp002-p-freeze" source="proc-bp002" target="p-freeze"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp003-p-quote" source="proc-bp003" target="p-quote"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp003-p-lock" source="proc-bp003" target="p-lock"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp003-p-join" source="proc-bp003" target="p-join"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-void-early" source="proc-bp004" target="p-void-early"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-sub" source="proc-bp004" target="p-sub"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-noch" source="proc-bp004" target="p-noch"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-vote" source="proc-bp004" target="p-vote"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-wait" source="proc-bp004" target="p-wait"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-write" source="proc-bp004" target="p-write"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp004-p-void-p" source="proc-bp004" target="p-void-p"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp005-p-cover" source="proc-bp005" target="p-cover"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp005-p-plat" source="proc-bp005" target="p-plat"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-bp005-p-lp" source="proc-bp005" target="p-lp"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Starts review" id="trg-ev-applied-proc-review" source="ev-applied" target="proc-review"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Does not pass" id="trg-proc-review-ev-none" source="proc-review" target="ev-none"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Pass" id="trg-proc-review-ev-live" source="proc-review" target="ev-live"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-live-proc-bp002" source="ev-live" target="proc-bp002"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-live-proc-bp003" source="ev-live" target="proc-bp003"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Void" id="trg-proc-bp004-ev-void" source="proc-bp004" target="ev-void"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Final" id="trg-proc-bp004-ev-final" source="proc-bp004" target="ev-final"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Refund cost paid" id="trg-ev-void-proc-refund" source="ev-void" target="proc-refund"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Write the rate first" id="trg-ev-final-proc-rate" source="ev-final" target="proc-rate"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-proc-rate-proc-claim" source="proc-rate" target="proc-claim"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-identity-p-save" source="p-identity" target="p-save"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Duplicate rule: same event already pending or open" id="trg-p-save-ev-dup" source="p-save" target="ev-dup"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Duplicate rule does not apply" id="trg-p-save-ev-applied" source="p-save" target="ev-applied"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Does not pass" id="trg-p-read-p-reject" source="p-read" target="p-reject"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-reject-ev-none" source="p-reject" target="ev-none"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-dup-ev-none" source="ev-dup" target="ev-none"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Pass" id="trg-p-read-p-approve" source="p-read" target="p-approve"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Close already passed" id="trg-p-approve-ev-late" source="p-approve" target="ev-late"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-late-ev-none" source="ev-late" target="ev-none"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Creation succeeds" id="trg-p-approve-p-open-both" source="p-approve" target="p-open-both"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-open-both-ev-live" source="p-open-both" target="ev-live"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Cannot pay" id="trg-p-buy-ev-funds" source="p-buy" target="ev-funds"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Sell requested" id="trg-p-buy-ev-sell" source="p-buy" target="ev-sell"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Can pay" id="trg-p-buy-p-ledger" source="p-buy" target="p-ledger"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-ledger-p-dens" source="p-ledger" target="p-dens"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-close-p-freeze" source="ev-close" target="p-freeze"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-auc-p-quote" source="ev-auc" target="p-quote"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Invalid" id="trg-p-quote-ev-qrej" source="p-quote" target="ev-qrej"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Valid" id="trg-p-quote-p-lock" source="p-quote" target="p-lock"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-lock-p-join" source="p-lock" target="p-join"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-halt-p-void-early" source="ev-halt" target="p-void-early"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Refund, not an early YES" id="trg-p-void-early-ev-void" source="p-void-early" target="ev-void"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-win-p-sub" source="ev-win" target="p-sub"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="No challenge" id="trg-p-sub-p-noch" source="p-sub" target="p-noch"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Challenged" id="trg-p-sub-p-vote" source="p-sub" target="p-vote"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="No agreement" id="trg-p-sub-p-wait" source="p-sub" target="p-wait"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-noch-ev-final" source="p-noch" target="ev-final"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Threshold met" id="trg-p-vote-ev-final" source="p-vote" target="ev-final"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Platform writes" id="trg-p-wait-p-write" source="p-wait" target="p-write"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Platform voids" id="trg-p-wait-p-void-p" source="p-wait" target="p-void-p"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-write-ev-final" source="p-write" target="ev-final"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-void-p-ev-void" source="p-void-p" target="ev-void"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-surplus-p-cover" source="ev-surplus" target="p-cover"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="No risk capital" id="trg-p-cover-p-plat" source="p-cover" target="p-plat"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Risk capital participated" id="trg-p-cover-p-lp" source="p-cover" target="p-lp"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-fee-p-fee" source="ev-fee" target="p-fee"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-adj-p-adj" source="ev-adj" target="p-adj"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-open" source="fn-root" target="fn-open"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-enter" source="fn-root" target="fn-enter"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-buy" source="fn-root" target="fn-buy"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-cover" source="fn-root" target="fn-cover"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-result" source="fn-root" target="fn-result"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-settle" source="fn-root" target="fn-settle"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-fn-exit" source="fn-root" target="fn-exit"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Submit the application" id="asg-open-applicant" source="role-applicant" target="fn-open"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Pass, or not pass" id="asg-open-reviewer" source="role-reviewer" target="fn-open"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Deposit USDC" id="asg-enter-trader" source="role-trader" target="fn-enter"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Buy prediction risk" id="asg-buy-trader" source="role-trader" target="fn-buy"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Credit the calculated amount to the balance" id="asg-settle-trader" source="role-trader" target="fn-settle"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Withdraw USDC" id="asg-exit-trader" source="role-trader" target="fn-exit"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Lock collateral on one market" id="asg-cover-lp" source="role-lp" target="fn-cover"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Be drawn up to the lock when the payout is short" id="asg-settle-lp" source="role-lp" target="fn-settle"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Submit, challenge, vote, or void before buying stops" id="asg-result-committee" source="role-committee" target="fn-result"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Write the result or call the market off" id="asg-result-platform" source="role-platform" target="fn-result"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Stop new purchases at the close time" id="asg-buy-keeper" source="role-keeper" target="fn-buy"/>
+    <element xsi:type="archimate:AssignmentRelationship" name="Stop new locks at the close time" id="asg-cover-keeper" source="role-keeper" target="fn-cover"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-open-proc-submit" source="fn-open" target="proc-submit"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-enter-p-dep" source="fn-enter" target="p-dep"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-buy-p-buy" source="fn-buy" target="p-buy"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-buy-p-dens" source="fn-buy" target="p-dens"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-buy-p-freeze" source="fn-buy" target="p-freeze"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-cover-proc-bp003" source="fn-cover" target="proc-bp003"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-result-p-sub" source="fn-result" target="p-sub"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-result-p-write" source="fn-result" target="p-write"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-result-p-void-p" source="fn-result" target="p-void-p"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-result-p-void-early" source="fn-result" target="p-void-early"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-settle-proc-rate" source="fn-settle" target="proc-rate"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-settle-proc-claim" source="fn-settle" target="proc-claim"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-settle-proc-refund" source="fn-settle" target="proc-refund"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-settle-p-draw" source="fn-settle" target="p-draw"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-01" source="fn-open" target="bo-application" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-02" source="fn-open" target="bo-market" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-03" source="fn-open" target="bo-family" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-04" source="fn-open" target="bo-density" accessType="2"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-05" source="fn-buy" target="bo-density" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-06" source="fn-buy" target="bo-set" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-07" source="fn-buy" target="bo-share" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-08" source="fn-buy" target="bo-revenue" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-09" source="fn-buy" target="bo-fee" accessType="2"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-10" source="fn-buy" target="bo-cost" accessType="2"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-11" source="fn-cover" target="bo-quote" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-12" source="fn-result" target="bo-outcome" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-13" source="fn-result" target="bo-bond" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-14" source="fn-settle" target="bo-rate" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-15" source="fn-settle" target="bo-payable" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-16" source="fn-settle" target="bo-liability" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-22" source="fn-settle" target="bo-quote" accessType="3"/>
+    <element xsi:type="archimate:AccessRelationship" id="acc-23" source="fn-settle" target="bo-cost" accessType="1"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-settle-rate" source="proc-settle" target="proc-rate"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-settle-claim" source="proc-settle" target="proc-claim"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-settle-draw" source="proc-settle" target="p-draw"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-settle-unlock" source="proc-settle" target="p-unlock"/>
+    <element xsi:type="archimate:CompositionRelationship" id="comp-proc-refund-void-unlock" source="proc-refund" target="p-void-unlock"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="One purchase while open" id="trg-ev-open-p-buy" source="ev-open" target="p-buy"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-win-proc-bp004" source="ev-win" target="proc-bp004"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Before close" id="trg-ev-halt-proc-bp004" source="ev-halt" target="proc-bp004"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-final-proc-settle" source="ev-final" target="proc-settle"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Revenue short of liability" id="trg-proc-rate-p-draw" source="proc-rate" target="p-draw"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Revenue covers liability" id="trg-proc-rate-p-unlock" source="proc-rate" target="p-unlock"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-proc-refund-p-void-unlock" source="proc-refund" target="p-void-unlock"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-proc-claim-ev-credited" source="proc-claim" target="ev-credited"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-proc-settle-ev-credited" source="proc-settle" target="ev-credited"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Full payout leaves a remainder" id="trg-proc-settle-ev-surplus" source="proc-settle" target="ev-surplus"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-surplus-proc-bp005" source="ev-surplus" target="proc-bp005"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-p-dep-ev-dep-ok" source="p-dep" target="ev-dep-ok"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-wd-proc-withdraw" source="ev-wd" target="proc-withdraw"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-proc-withdraw-ev-wd-done" source="proc-withdraw" target="ev-wd-done"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-buy-proc-bp002" source="fn-buy" target="proc-bp002"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-result-proc-bp004" source="fn-result" target="proc-bp004"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-settle-proc-settle" source="fn-settle" target="proc-settle"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-exit-proc-withdraw" source="fn-exit" target="proc-withdraw"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Not the official platform" id="trg-p-open-both-ev-none" source="p-open-both" target="ev-none"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Not Circle USDC" id="trg-p-dep-ev-dep-no" source="p-dep" target="ev-dep-no"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Buying already stopped" id="trg-p-buy-ev-buy-late" source="p-buy" target="ev-buy-late"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Region blocked" id="trg-p-buy-ev-region" source="p-buy" target="ev-region"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Region blocked" id="trg-p-quote-ev-region" source="p-quote" target="ev-region"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Risk lock stopped or buying stopped" id="trg-p-quote-ev-qrej-time" source="p-quote" target="ev-qrej"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="New quote refused" id="trg-ev-rlock-ev-qrej" source="ev-rlock" target="ev-qrej"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="New quote refused" id="trg-ev-close-ev-qrej" source="ev-close" target="ev-qrej"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Same lock, second market" id="trg-p-lock-ev-second" source="p-lock" target="ev-second"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Not a family value, too early, or void after close" id="trg-p-sub-ev-badsub" source="p-sub" target="ev-badsub"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Neither side reaches the threshold" id="trg-p-vote-p-wait" source="p-vote" target="p-wait"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Rate not written" id="trg-proc-claim-ev-claim-early" source="proc-claim" target="ev-claim-early"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Liability exceeds payable capital" id="trg-proc-settle-ev-low" source="proc-settle" target="ev-low"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Not the platform" id="trg-p-fee-ev-fee-no" source="p-fee" target="ev-fee-no"/>
+    <element xsi:type="archimate:TriggeringRelationship" id="trg-ev-cover-due-p-cover-pay" source="ev-cover-due" target="p-cover-pay"/>
+    <element xsi:type="archimate:AggregationRelationship" id="agg-fn-open-proc-review" source="fn-open" target="proc-review"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Review" id="trg-ev-applied-p-read" source="ev-applied" target="p-read"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Duplicate rule does not apply" id="trg-proc-submit-ev-applied" source="proc-submit" target="ev-applied"/>
+    <element xsi:type="archimate:TriggeringRelationship" name="Duplicate rule" id="trg-proc-submit-ev-none" source="proc-submit" target="ev-none"/>
+  </folder>
+  <folder name="Views" id="id-folder-views" type="diagrams">
+    <element xsi:type="archimate:ArchimateDiagramModel" name="01 Business Function" id="view-fn" viewpoint="business_function">
+      <child xsi:type="archimate:DiagramObject" id="fig-fn-root" archimateElement="fn-root">
+        <bounds x="24" y="24" width="1080" height="300"/>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-open" archimateElement="fn-open">
+          <bounds x="24" y="48" width="244" height="96"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-enter" archimateElement="fn-enter">
+          <bounds x="284" y="48" width="244" height="96"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-buy" archimateElement="fn-buy">
+          <bounds x="544" y="48" width="244" height="96"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-cover" archimateElement="fn-cover">
+          <bounds x="804" y="48" width="244" height="96"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-result" archimateElement="fn-result">
+          <bounds x="24" y="168" width="244" height="96"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-settle" archimateElement="fn-settle">
+          <bounds x="284" y="168" width="244" height="96"/>
+        </child>
+        <child xsi:type="archimate:DiagramObject" id="fig-fn-exit" archimateElement="fn-exit">
+          <bounds x="544" y="168" width="244" height="96"/>
+        </child>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="02 Business Process Cooperation: lifecycle" id="view-life" viewpoint="business_process_cooperation">
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-submit" archimateElement="proc-submit">
+        <bounds x="40" y="24" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-20" source="fig-view-life-proc-submit" target="fig-view-life-ev-applied" archimateRelationship="trg-proc-submit-ev-applied"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-21" source="fig-view-life-proc-submit" target="fig-view-life-ev-none" archimateRelationship="trg-proc-submit-ev-none"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-applied" targetConnections="conn-view-life-20" archimateElement="ev-applied">
+        <bounds x="40" y="140" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-01" source="fig-view-life-ev-applied" target="fig-view-life-proc-review" archimateRelationship="trg-ev-applied-proc-review">
+          <bendpoint startX="51" startY="20" endX="51" endY="20"/>
+        </sourceConnection>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-review" targetConnections="conn-view-life-01" archimateElement="proc-review">
+        <bounds x="40" y="140" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-02" source="fig-view-life-proc-review" target="fig-view-life-ev-none" archimateRelationship="trg-proc-review-ev-none"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-03" source="fig-view-life-proc-review" target="fig-view-life-ev-live" archimateRelationship="trg-proc-review-ev-live"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-none" targetConnections="conn-view-life-02 conn-view-life-21" archimateElement="ev-none">
+        <bounds x="40" y="256" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-live" targetConnections="conn-view-life-03" archimateElement="ev-live">
+        <bounds x="340" y="256" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-04" source="fig-view-life-ev-live" target="fig-view-life-proc-bp002" archimateRelationship="trg-ev-live-proc-bp002"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-05" source="fig-view-life-ev-live" target="fig-view-life-proc-bp003" archimateRelationship="trg-ev-live-proc-bp003"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-bp002" targetConnections="conn-view-life-04" archimateElement="proc-bp002">
+        <bounds x="40" y="372" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-bp003" targetConnections="conn-view-life-05" archimateElement="proc-bp003">
+        <bounds x="340" y="372" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-close" archimateElement="ev-close">
+        <bounds x="40" y="488" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-06" source="fig-view-life-ev-close" target="fig-view-life-p-freeze" archimateRelationship="trg-ev-close-p-freeze"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-17" source="fig-view-life-ev-close" target="fig-view-life-ev-qrej" archimateRelationship="trg-ev-close-ev-qrej"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-p-freeze" targetConnections="conn-view-life-06" archimateElement="p-freeze">
+        <bounds x="40" y="604" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-win" archimateElement="ev-win">
+        <bounds x="340" y="488" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-07" source="fig-view-life-ev-win" target="fig-view-life-proc-bp004" archimateRelationship="trg-ev-win-proc-bp004"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-halt" archimateElement="ev-halt">
+        <bounds x="640" y="488" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-08" source="fig-view-life-ev-halt" target="fig-view-life-proc-bp004" archimateRelationship="trg-ev-halt-proc-bp004"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-bp004" targetConnections="conn-view-life-07 conn-view-life-08" archimateElement="proc-bp004">
+        <bounds x="340" y="604" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-09" source="fig-view-life-proc-bp004" target="fig-view-life-ev-void" archimateRelationship="trg-proc-bp004-ev-void"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-10" source="fig-view-life-proc-bp004" target="fig-view-life-ev-final" archimateRelationship="trg-proc-bp004-ev-final"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-final" targetConnections="conn-view-life-10" archimateElement="ev-final">
+        <bounds x="340" y="720" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-11" source="fig-view-life-ev-final" target="fig-view-life-proc-settle" archimateRelationship="trg-ev-final-proc-settle"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-void" targetConnections="conn-view-life-09" archimateElement="ev-void">
+        <bounds x="640" y="720" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-12" source="fig-view-life-ev-void" target="fig-view-life-proc-refund" archimateRelationship="trg-ev-void-proc-refund"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-settle" targetConnections="conn-view-life-11" archimateElement="proc-settle">
+        <bounds x="340" y="836" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-13" source="fig-view-life-proc-settle" target="fig-view-life-ev-credited" archimateRelationship="trg-proc-settle-ev-credited"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-14" source="fig-view-life-proc-settle" target="fig-view-life-ev-surplus" archimateRelationship="trg-proc-settle-ev-surplus"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-19" source="fig-view-life-proc-settle" target="fig-view-life-ev-low" archimateRelationship="trg-proc-settle-ev-low"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-refund" targetConnections="conn-view-life-12" archimateElement="proc-refund">
+        <bounds x="640" y="836" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-credited" targetConnections="conn-view-life-13" archimateElement="ev-credited">
+        <bounds x="40" y="952" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-surplus" targetConnections="conn-view-life-14" archimateElement="ev-surplus">
+        <bounds x="340" y="952" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-15" source="fig-view-life-ev-surplus" target="fig-view-life-proc-bp005" archimateRelationship="trg-ev-surplus-proc-bp005"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-proc-bp005" targetConnections="conn-view-life-15" archimateElement="proc-bp005">
+        <bounds x="340" y="1068" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-qrej" targetConnections="conn-view-life-17 conn-view-life-18" archimateElement="ev-qrej">
+        <bounds x="640" y="604" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-rlock" archimateElement="ev-rlock">
+        <bounds x="640" y="488" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-life-18" source="fig-view-life-ev-rlock" target="fig-view-life-ev-qrej" archimateRelationship="trg-ev-rlock-ev-qrej"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-life-ev-low" targetConnections="conn-view-life-19" archimateElement="ev-low">
+        <bounds x="640" y="952" width="250" height="64"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="03 Create, submit, and review" id="view-bp1" viewpoint="business_process">
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-p-identity" archimateElement="p-identity">
+        <bounds x="40" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-01" source="fig-view-bp1-p-identity" target="fig-view-bp1-p-save" archimateRelationship="trg-p-identity-p-save"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-p-save" targetConnections="conn-view-bp1-01" archimateElement="p-save">
+        <bounds x="40" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-02" source="fig-view-bp1-p-save" target="fig-view-bp1-ev-dup" archimateRelationship="trg-p-save-ev-dup"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-03" source="fig-view-bp1-p-save" target="fig-view-bp1-ev-applied" archimateRelationship="trg-p-save-ev-applied"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-ev-dup" targetConnections="conn-view-bp1-02" archimateElement="ev-dup">
+        <bounds x="40" y="276" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-06" source="fig-view-bp1-ev-dup" target="fig-view-bp1-ev-none" archimateRelationship="trg-ev-dup-ev-none"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-p-read" targetConnections="conn-view-bp1-12" archimateElement="p-read">
+        <bounds x="320" y="276" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-04" source="fig-view-bp1-p-read" target="fig-view-bp1-p-reject" archimateRelationship="trg-p-read-p-reject"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-07" source="fig-view-bp1-p-read" target="fig-view-bp1-p-approve" archimateRelationship="trg-p-read-p-approve"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-p-reject" targetConnections="conn-view-bp1-04" archimateElement="p-reject">
+        <bounds x="40" y="396" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-05" source="fig-view-bp1-p-reject" target="fig-view-bp1-ev-none" archimateRelationship="trg-p-reject-ev-none"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-ev-none" targetConnections="conn-view-bp1-05 conn-view-bp1-06 conn-view-bp1-09" archimateElement="ev-none">
+        <bounds x="40" y="636" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-p-approve" targetConnections="conn-view-bp1-07" archimateElement="p-approve">
+        <bounds x="320" y="396" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-08" source="fig-view-bp1-p-approve" target="fig-view-bp1-ev-late" archimateRelationship="trg-p-approve-ev-late"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-10" source="fig-view-bp1-p-approve" target="fig-view-bp1-p-open-both" archimateRelationship="trg-p-approve-p-open-both"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-ev-late" targetConnections="conn-view-bp1-08" archimateElement="ev-late">
+        <bounds x="40" y="516" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-09" source="fig-view-bp1-ev-late" target="fig-view-bp1-ev-none" archimateRelationship="trg-ev-late-ev-none"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-p-open-both" targetConnections="conn-view-bp1-10" archimateElement="p-open-both">
+        <bounds x="320" y="516" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-11" source="fig-view-bp1-p-open-both" target="fig-view-bp1-ev-live" archimateRelationship="trg-p-open-both-ev-live"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-ev-live" targetConnections="conn-view-bp1-11" archimateElement="ev-live">
+        <bounds x="320" y="636" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp1-ev-applied" targetConnections="conn-view-bp1-03" archimateElement="ev-applied">
+        <bounds x="640" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp1-12" source="fig-view-bp1-ev-applied" target="fig-view-bp1-p-read" archimateRelationship="trg-ev-applied-p-read"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="04 BP-002 Buy prediction risk" id="view-bp2" viewpoint="business_process">
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-ev-open" archimateElement="ev-open">
+        <bounds x="40" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp2-01" source="fig-view-bp2-ev-open" target="fig-view-bp2-p-buy" archimateRelationship="trg-ev-open-p-buy"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-p-buy" targetConnections="conn-view-bp2-01" archimateElement="p-buy">
+        <bounds x="40" y="396" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp2-04" source="fig-view-bp2-p-buy" target="fig-view-bp2-ev-funds" archimateRelationship="trg-p-buy-ev-funds"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp2-05" source="fig-view-bp2-p-buy" target="fig-view-bp2-ev-sell" archimateRelationship="trg-p-buy-ev-sell"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp2-06" source="fig-view-bp2-p-buy" target="fig-view-bp2-p-ledger" archimateRelationship="trg-p-buy-p-ledger"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-ev-funds" targetConnections="conn-view-bp2-04" archimateElement="ev-funds">
+        <bounds x="40" y="516" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-ev-sell" targetConnections="conn-view-bp2-05" archimateElement="ev-sell">
+        <bounds x="320" y="516" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-p-ledger" targetConnections="conn-view-bp2-06" archimateElement="p-ledger">
+        <bounds x="600" y="516" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp2-07" source="fig-view-bp2-p-ledger" target="fig-view-bp2-p-dens" archimateRelationship="trg-p-ledger-p-dens"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-p-dens" targetConnections="conn-view-bp2-07" archimateElement="p-dens">
+        <bounds x="40" y="636" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-ev-close" archimateElement="ev-close">
+        <bounds x="40" y="756" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp2-09" source="fig-view-bp2-ev-close" target="fig-view-bp2-p-freeze" archimateRelationship="trg-ev-close-p-freeze"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp2-p-freeze" targetConnections="conn-view-bp2-09" archimateElement="p-freeze">
+        <bounds x="40" y="876" width="250" height="64"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="05 BP-003 Lock payout cover" id="view-bp3" viewpoint="business_process">
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp3-ev-auc" archimateElement="ev-auc">
+        <bounds x="40" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp3-01" source="fig-view-bp3-ev-auc" target="fig-view-bp3-p-quote" archimateRelationship="trg-ev-auc-p-quote"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp3-p-quote" targetConnections="conn-view-bp3-01" archimateElement="p-quote">
+        <bounds x="40" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp3-02" source="fig-view-bp3-p-quote" target="fig-view-bp3-ev-qrej" archimateRelationship="trg-p-quote-ev-qrej"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp3-03" source="fig-view-bp3-p-quote" target="fig-view-bp3-p-lock" archimateRelationship="trg-p-quote-p-lock"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp3-ev-qrej" targetConnections="conn-view-bp3-02" archimateElement="ev-qrej">
+        <bounds x="40" y="276" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp3-p-lock" targetConnections="conn-view-bp3-03" archimateElement="p-lock">
+        <bounds x="320" y="276" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp3-04" source="fig-view-bp3-p-lock" target="fig-view-bp3-p-join" archimateRelationship="trg-p-lock-p-join"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp3-p-join" targetConnections="conn-view-bp3-04" archimateElement="p-join">
+        <bounds x="40" y="396" width="250" height="64"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="06 BP-004 Submit the result" id="view-bp4" viewpoint="business_process">
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-ev-halt" archimateElement="ev-halt">
+        <bounds x="40" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-01" source="fig-view-bp4-ev-halt" target="fig-view-bp4-p-void-early" archimateRelationship="trg-ev-halt-p-void-early"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-void-early" targetConnections="conn-view-bp4-01" archimateElement="p-void-early">
+        <bounds x="40" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-02" source="fig-view-bp4-p-void-early" target="fig-view-bp4-ev-void" archimateRelationship="trg-p-void-early-ev-void"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-ev-win" archimateElement="ev-win">
+        <bounds x="320" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-03" source="fig-view-bp4-ev-win" target="fig-view-bp4-p-sub" archimateRelationship="trg-ev-win-p-sub"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-sub" targetConnections="conn-view-bp4-03" archimateElement="p-sub">
+        <bounds x="320" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-04" source="fig-view-bp4-p-sub" target="fig-view-bp4-p-noch" archimateRelationship="trg-p-sub-p-noch"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-05" source="fig-view-bp4-p-sub" target="fig-view-bp4-p-vote" archimateRelationship="trg-p-sub-p-vote"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-06" source="fig-view-bp4-p-sub" target="fig-view-bp4-p-wait" archimateRelationship="trg-p-sub-p-wait"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-17" source="fig-view-bp4-p-sub" target="fig-view-bp4-ev-badsub" archimateRelationship="trg-p-sub-ev-badsub"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-noch" targetConnections="conn-view-bp4-04" archimateElement="p-noch">
+        <bounds x="40" y="276" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-07" source="fig-view-bp4-p-noch" target="fig-view-bp4-ev-final" archimateRelationship="trg-p-noch-ev-final"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-vote" targetConnections="conn-view-bp4-05" archimateElement="p-vote">
+        <bounds x="320" y="276" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-08" source="fig-view-bp4-p-vote" target="fig-view-bp4-ev-final" archimateRelationship="trg-p-vote-ev-final"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-16" source="fig-view-bp4-p-vote" target="fig-view-bp4-p-wait" archimateRelationship="trg-p-vote-p-wait"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-wait" targetConnections="conn-view-bp4-06 conn-view-bp4-16" archimateElement="p-wait">
+        <bounds x="600" y="276" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-09" source="fig-view-bp4-p-wait" target="fig-view-bp4-p-write" archimateRelationship="trg-p-wait-p-write"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-10" source="fig-view-bp4-p-wait" target="fig-view-bp4-p-void-p" archimateRelationship="trg-p-wait-p-void-p"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-write" targetConnections="conn-view-bp4-09" archimateElement="p-write">
+        <bounds x="40" y="396" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-11" source="fig-view-bp4-p-write" target="fig-view-bp4-ev-final" archimateRelationship="trg-p-write-ev-final"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-p-void-p" targetConnections="conn-view-bp4-10" archimateElement="p-void-p">
+        <bounds x="320" y="396" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp4-12" source="fig-view-bp4-p-void-p" target="fig-view-bp4-ev-void" archimateRelationship="trg-p-void-p-ev-void"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-ev-final" targetConnections="conn-view-bp4-07 conn-view-bp4-08 conn-view-bp4-11" archimateElement="ev-final">
+        <bounds x="40" y="516" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-ev-void" targetConnections="conn-view-bp4-02 conn-view-bp4-12" archimateElement="ev-void">
+        <bounds x="320" y="516" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-ev-badsub" targetConnections="conn-view-bp4-17" archimateElement="ev-badsub">
+        <bounds x="880" y="156" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp4-ev-feed" archimateElement="ev-feed">
+        <bounds x="880" y="36" width="250" height="64"/>
+      </child>
+    </element>
+    <element xsi:type="archimate:ArchimateDiagramModel" name="07 Surplus, fee claim, and adjustment" id="view-bp5" viewpoint="business_process">
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-ev-surplus" archimateElement="ev-surplus">
+        <bounds x="40" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-01" source="fig-view-bp5-ev-surplus" target="fig-view-bp5-p-cover" archimateRelationship="trg-ev-surplus-p-cover"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-p-cover" targetConnections="conn-view-bp5-01" archimateElement="p-cover">
+        <bounds x="40" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-02" source="fig-view-bp5-p-cover" target="fig-view-bp5-p-plat" archimateRelationship="trg-p-cover-p-plat"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-03" source="fig-view-bp5-p-cover" target="fig-view-bp5-p-lp" archimateRelationship="trg-p-cover-p-lp"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-p-plat" targetConnections="conn-view-bp5-02" archimateElement="p-plat">
+        <bounds x="40" y="276" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-p-lp" targetConnections="conn-view-bp5-03" archimateElement="p-lp">
+        <bounds x="320" y="276" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-ev-fee" archimateElement="ev-fee">
+        <bounds x="600" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-05" source="fig-view-bp5-ev-fee" target="fig-view-bp5-p-fee" archimateRelationship="trg-ev-fee-p-fee"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-p-fee" targetConnections="conn-view-bp5-05" archimateElement="p-fee">
+        <bounds x="320" y="156" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-07" source="fig-view-bp5-p-fee" target="fig-view-bp5-ev-fee-no" archimateRelationship="trg-p-fee-ev-fee-no"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-ev-adj" archimateElement="ev-adj">
+        <bounds x="880" y="36" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-06" source="fig-view-bp5-ev-adj" target="fig-view-bp5-p-adj" archimateRelationship="trg-ev-adj-p-adj"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-p-adj" targetConnections="conn-view-bp5-06" archimateElement="p-adj">
+        <bounds x="600" y="156" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-ev-fee-no" targetConnections="conn-view-bp5-07" archimateElement="ev-fee-no">
+        <bounds x="880" y="276" width="250" height="64"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-ev-cover-due" archimateElement="ev-cover-due">
+        <bounds x="40" y="396" width="250" height="64"/>
+        <sourceConnection xsi:type="archimate:Connection" id="conn-view-bp5-08" source="fig-view-bp5-ev-cover-due" target="fig-view-bp5-p-cover-pay" archimateRelationship="trg-ev-cover-due-p-cover-pay"/>
+      </child>
+      <child xsi:type="archimate:DiagramObject" id="fig-view-bp5-p-cover-pay" targetConnections="conn-view-bp5-08" archimateElement="p-cover-pay">
+        <bounds x="40" y="516" width="250" height="64"/>
+      </child>
+    </element>
+  </folder>
+  <property key="Standard" value="ArchiMate 3.2 business layer"/>
+  <property key="Language" value="English. Normative text: Business-Architecture-ArchiMate.md"/>
+  <property key="Source" value="PRD-CPM-001 1.0.2 §2.1 §4.1-§4.3; UC-CPM-001; UJ-CPM-001"/>
+  <property key="Status" value="Draft 0.1.8. Opening is create-and-submit, then review with pass or not pass. Duplicate is a rule."/>
+</archimate:model>
